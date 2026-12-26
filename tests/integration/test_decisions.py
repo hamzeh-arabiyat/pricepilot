@@ -71,6 +71,27 @@ def test_default_approval_uses_the_recommended_price(trained, store, batch) -> N
     assert totals["profit_impact"] == pytest.approx(item["profit_impact"])
 
 
+def test_a_loss_making_product_may_move_part_of_the_way_up(trained, store, batch) -> None:
+    """One 10% step cannot end the loss here. Refusing it would keep the larger loss."""
+    item = waiting(batch, "manual_review").iloc[0]
+    number, today = item["recommendation_id"].item(), float(item["current_price"])
+    with trained.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE pricing_recommendations SET unit_cost = current_price * 1.5 "
+                "WHERE recommendation_id = :id"
+            ),
+            {"id": number},
+        )
+    for price in (today, round(today * 0.95, 2)):
+        with pytest.raises(InvalidTransitionError, match="does not cover product cost"):
+            decide(trained, number, True, "ana", "Hold", price)
+    step = round(today * 1.08, 2)
+    with pytest.raises(InvalidTransitionError, match="requires a note"):
+        decide(trained, number, True, "ana", None, step)
+    assert decide(trained, number, True, "ana", "First step", step)["approved_price"] == step
+
+
 @pytest.mark.parametrize("problem", ["below cost", "too early"])
 def test_impossible_approvals_are_refused(trained, store, batch, problem) -> None:
     item = waiting(batch, "increase", "decrease").iloc[0]

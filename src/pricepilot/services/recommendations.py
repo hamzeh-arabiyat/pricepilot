@@ -259,9 +259,11 @@ def _record(
         if row.action == "manual_review" and not (note or "").strip():
             raise InvalidTransitionError("approving a manual-review item requires a note")
         lowest = float(row.unit_cost + row.variable_cost) / row.price_realization
-        if float(price) < lowest:
+        # A product sold at a loss may move part of the way up when one step cannot end the loss.
+        if float(price) < lowest and price <= row.current_price:
             raise InvalidTransitionError(
-                f"${price} does not cover product cost and handling, which need ${lowest:.2f}"
+                f"${price} does not cover product cost and handling, which need ${lowest:.2f}. "
+                "A lower price is accepted only if it raises today's price"
             )
         if start < row.as_of_date:
             raise InvalidTransitionError(f"the price cannot start before {row.as_of_date}")

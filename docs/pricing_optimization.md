@@ -53,7 +53,7 @@ A product already outside the competitor band is not forced back into it. It may
 
 - **Increase** or **decrease**: the change passed every test and waits for approval.
 - **Maintain**: no permitted change is worth making. This is the most common answer (863 of 1,000 products). For 227 of them a change looked worthwhile but would have broken the volume floor, and the text says so.
-- **Manual review** (41 products): a person must decide, because the elasticity is unreliable, the data is thin or stale, the product sells below cost, the limits conflict, or the gain is attractive but not likely enough. Where limits conflict, for example when a product sells at a loss and needs more than a 10% increase, the list names both limits and shows the largest permitted step.
+- **Manual review** (41 products): a person must decide, because the elasticity is unreliable, the data is thin or stale, the product sells below cost, the limits conflict, or the gain is attractive but not likely enough. Where limits conflict, for example when a product sells at a loss and needs more than a 10% increase, the list names both limits and shows the largest permitted step. A reviewer may approve a price that is still below cost only if it raises today's price.
 
 Items in manual review are assumed to keep today's price when portfolio totals are calculated.
 
@@ -63,7 +63,7 @@ ELC-0049, an alternator, sells for $248.99. Competitors average $275.25 and the 
 
 - With constant elasticity *e*, the profit-maximizing contribution margin is `1 / |e|`, so -2.09 implies 48% of the net price. The product earns 20%, so the engine looks upwards.
 - The increase limit allows at most $273.88. The nearest .99 ending below it is $272.99, an increase of 9.6%.
-- Units should fall 17.1%, from 141 to 116. Margin rises from 19.9% to 25.4%, which is worth more than the lost units: +$1,067 over four weeks, with a 90% range of +$535 to +$1,725.
+- Units should fall 17.1%, from 141 to 116. Margin rises from 19.9% to 25.4%, which is worth more than the lost units: +$1,067 of contribution over four weeks, with a 90% range of +$535 to +$1,725. Revenue falls by $3,067.
 - **When this fails:** if customers are more price sensitive than -3.7, the change loses money.
 
 ## Why most changes are increases

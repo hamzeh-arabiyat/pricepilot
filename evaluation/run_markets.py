@@ -13,6 +13,7 @@ import importlib.util
 import json
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +50,7 @@ REPRICING_COST = 5.0
 MONDAY = pd.Timestamp("2023-01-02")
 FORECASTERS = [name for name in CANDIDATES if name != "Random forest"]  # slowest, never chosen
 MANAGERS, COST_PLUS, FIXED, PRICEPILOT = "Managers", "Cost-plus", "Fixed prices", "PricePilot"
+INFORMED = "PricePilot with true elasticities"  # diagnostic only: no company could know them
 
 
 def load_worlds(path: Path) -> list[type[World]]:
@@ -102,14 +104,26 @@ def limited(target: np.ndarray, current: np.ndarray, policy: PricingPolicy) -> n
 class PricePilotPricing:
     """The whole product: re-estimate, forecast, optimise, and leave reviewed items alone."""
 
-    def __init__(self, catalogue: pd.DataFrame, forecaster: str, shared_error: float) -> None:
+    def __init__(
+        self,
+        catalogue: pd.DataFrame,
+        forecaster: str,
+        shared_error: float,
+        truth: Callable[[], np.ndarray] | None = None,
+    ) -> None:
         self.catalogue, self.forecaster, self.shared_error = catalogue, forecaster, shared_error
+        self.truth = truth
         self.policy = PricingPolicy()
 
     def inputs(self, records: pd.DataFrame, quote: pd.DataFrame) -> pd.DataFrame:
         """What the product's own pipeline would hand to the optimizer today."""
         panel = to_panel(self.catalogue, records)
         estimates = estimate_elasticities(panel, False, self.shared_error).products
+        if self.truth is not None:
+            known = pd.Series(np.asarray(self.truth(), dtype=float), self.catalogue["product_id"])
+            estimates = estimates.assign(
+                elasticity=estimates["product_id"].map(known), std_error=0.01, reliability="high"
+            )
         frame = build_features(panel)
         data = frame[frame["trainable"]]
         cutoff = panel["week_start"].max() - pd.Timedelta(weeks=7)
@@ -211,7 +225,8 @@ def run_once(
     """One contestant through the 24 test weeks."""
     world.reset(luck)
     catalogue, records = world.catalogue, world.history
-    policy, system = PricingPolicy(), PricePilotPricing(catalogue, forecaster, shared_error)
+    truth = world.true_elasticity if contestant == INFORMED else None
+    policy, system = PricingPolicy(), PricePilotPricing(catalogue, forecaster, shared_error, truth)
     first_week = int(records["week"].max()) + 1
     year = records[records["week"] >= first_week - 52]
     usual = (1 - year["unit_cost"] / year["list_price"]).groupby(year["product_id"]).median()
@@ -226,7 +241,7 @@ def run_once(
             price = np.asarray(world.management_prices(), dtype=float)
         elif t % CYCLE_WEEKS == 0 and contestant == COST_PLUS:
             price = limited(quote["unit_cost"].to_numpy() / (1 - usual), current, policy)
-        elif t % CYCLE_WEEKS == 0 and contestant == PRICEPILOT:
+        elif t % CYCLE_WEEKS == 0 and contestant in (PRICEPILOT, INFORMED):
             decision = system.prices(records, quote, seed=100 * luck + t)
             price = decision["price"].to_numpy(dtype=float)
             actions.append(decision["action"].value_counts().to_dict())
@@ -253,7 +268,11 @@ def run_once(
 
 
 def run_market(
-    path: Path, index: int, market_seed: int, lucks: tuple[int, ...] = LUCK_SEEDS
+    path: Path,
+    index: int,
+    market_seed: int,
+    lucks: tuple[int, ...] = LUCK_SEEDS,
+    informed: bool = False,
 ) -> tuple[list[dict], dict]:
     """All contestants and luck seeds in one market, plus the accuracy of the first estimates."""
     with threadpool_limits(1):
@@ -284,7 +303,13 @@ def run_market(
         rows = [
             base | run_once(world, contestant, luck, chosen.model_name, shared_error)
             for luck in lucks
-            for contestant in (MANAGERS, COST_PLUS, FIXED, PRICEPILOT)
+            for contestant in (
+                MANAGERS,
+                COST_PLUS,
+                FIXED,
+                PRICEPILOT,
+                *([INFORMED] if informed else []),
+            )
         ]
     return rows, accuracy
 
@@ -334,12 +359,15 @@ def main() -> None:
     parser.add_argument("--label", required=True)
     parser.add_argument("--workers", type=int, default=default_workers())
     parser.add_argument("--quick", action="store_true", help="one luck seed, for development")
+    parser.add_argument(
+        "--informed", action="store_true", help="add a run that knows the true elasticities"
+    )
     args = parser.parse_args()
     lucks = LUCK_SEEDS[:1] if args.quick else LUCK_SEEDS
     count = len(load_worlds(args.worlds))
     with worker_pool(args.workers) as pool:
         jobs = [
-            pool.submit(run_market, args.worlds, index, seed, lucks)
+            pool.submit(run_market, args.worlds, index, seed, lucks, args.informed)
             for index in range(count)
             for seed in MARKET_SEEDS
         ]

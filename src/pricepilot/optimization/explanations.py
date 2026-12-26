@@ -112,6 +112,8 @@ def failure_conditions(row, policy: PricingPolicy) -> str:
     """What would have to be true for this recommendation to lose money."""
     if row.price_change_pct == 0:
         return ""
+    if row.projected_margin_pct < 0:
+        return "Each sale still loses money at this price. The step reduces the loss only."
     parts = []
     if row.breakeven_elasticity == row.breakeven_elasticity:  # not NaN
         raising = row.price_change_pct > 0

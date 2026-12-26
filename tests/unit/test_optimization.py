@@ -94,6 +94,15 @@ def test_negative_margin_product_escalates_when_floor_is_unreachable(optimizer_i
     assert "Raising price" in row["rationale"]
 
 
+def test_a_step_that_still_loses_money_says_so(optimizer_inputs) -> None:
+    losing = optimizer_inputs.assign(unit_cost=[190.0, 55.0, 55.0, 5.5])
+    row = optimize_prices(losing, PricingPolicy()).iloc[0]
+    assert row["projected_margin_pct"] < 0
+    assert row["recommended_price"] > row["current_price"]
+    assert "still loses money" in row["failure_conditions"]
+    assert np.isnan(row["breakeven_elasticity"])
+
+
 def test_a_conflict_without_a_useful_step_says_so(optimizer_inputs) -> None:
     """Today's price already sits at the ceiling, and that is below what the margin needs."""
     stuck = optimizer_inputs.assign(

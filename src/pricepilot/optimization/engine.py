@@ -378,10 +378,13 @@ def _is_demand_doubt(reason: str) -> bool:
 
 
 def _breakeven(before: np.ndarray, after: np.ndarray, ratio: np.ndarray) -> np.ndarray:
-    """Elasticity at which the new price earns exactly as much as the old one."""
+    """Elasticity at which the new price earns exactly as much as the old one.
+
+    NaN for a product sold at a loss: losing sales then reduces the loss, so there is none.
+    """
     with np.errstate(divide="ignore", invalid="ignore"):
         value = np.log(before / after) / np.log(ratio)
-    return np.where(np.isfinite(value) & (np.abs(ratio - 1) > 1e-9), value, np.nan)
+    return np.where((before > 0) & np.isfinite(value) & (np.abs(ratio - 1) > 1e-9), value, np.nan)
 
 
 @dataclass(frozen=True)

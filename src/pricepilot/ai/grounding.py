@@ -20,8 +20,9 @@ _IGNORED = re.compile(
     r"|\b90% (?:range|interval|confidence)|\b95% (?:range|interval|confidence)"
 )
 _NUMBER = re.compile(
-    r"(?<![\w.])([-+]?)\$?(\d[\d,]*(?:\.\d+)?)\s?(%|percent|k\b|K\b|M\b|million|thousand)?"
+    r"(?<![\w.%])([-+]?)\$?(\d[\d,]*(?:\.\d+)?)\s?(%|percent|k\b|K\b|M\b|million|thousand)?"
 )
+_MINUS = str.maketrans({"\u2212": "-", "\u2013": "-"})  # typographic minus and dash
 _SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6}
 
 
@@ -32,7 +33,7 @@ def numbers_in_data(value: object) -> Iterator[float]:
     if isinstance(value, int | float):
         yield float(value)
     elif isinstance(value, str):
-        for match in _NUMBER.finditer(value):
+        for match in _NUMBER.finditer(value.translate(_MINUS)):
             value_found = float(match.group(2).replace(",", ""))
             # Text such as "a cut of 5%" gives the size but not the sign, so both are possible.
             yield from {"-": (-value_found,), "+": (value_found,)}.get(
@@ -54,7 +55,7 @@ def unsupported_numbers(text: str, sources: Iterable[object]) -> list[str]:
     """
     known = np.fromiter((n for s in sources for n in numbers_in_data(s)), dtype=float)
     missing = []
-    for match in _NUMBER.finditer(_IGNORED.sub(" ", text)):
+    for match in _NUMBER.finditer(_IGNORED.sub(" ", text.translate(_MINUS))):
         sign, digits, unit = match.group(1), match.group(2), (match.group(3) or "").lower()
         scale = _SCALE.get(unit, 1.0)
         value = float(digits.replace(",", "")) * scale
