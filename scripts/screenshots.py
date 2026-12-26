@@ -58,7 +58,7 @@ def main() -> None:
             page.goto(f"{args.url}/{path}")
             _settle(page)
             if name == "pricing_assistant":
-                page.get_by_role("button", name="Which prices should we raise first?").click()
+                page.get_by_role("button", name="Which prices should we raise?").click()
                 _settle(page)
             height = page.evaluate(
                 "() => document.querySelector('[data-testid=\"stMain\"]').scrollHeight"
