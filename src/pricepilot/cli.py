@@ -20,9 +20,10 @@ def _generate(settings: Settings, args: argparse.Namespace) -> object:
 
 
 def _train(settings: Settings, args: argparse.Namespace) -> object:
+    from pricepilot.parallel import default_workers
     from pricepilot.services.training import train_models
 
-    return train_models(get_engine(), settings.models_dir)
+    return train_models(get_engine(), settings.models_dir, workers=default_workers())
 
 
 def _optimize(settings: Settings, args: argparse.Namespace) -> object:

@@ -84,6 +84,18 @@ def _fit_poisson(sample: pd.DataFrame, names: list[str]) -> tuple[pd.DataFrame, 
     return sample, fit
 
 
+def _with_price_residual(panel: pd.DataFrame, residuals: pd.Series) -> pd.DataFrame:
+    keys = pd.MultiIndex.from_frame(panel[["product_id", "week_start"]])
+    return panel.assign(price_residual=residuals.reindex(keys).to_numpy())
+
+
+def fit_average_elasticity(panel: pd.DataFrame) -> float:
+    """Both stages of the preferred specification, with one price slope for all products."""
+    panel = _with_price_residual(panel, fit_first_stage(panel)[0])
+    names = ["log_price", *CONTROLS, "price_residual"]
+    return float(_fit_poisson(panel[panel["usable"]], names)[1]["log_price"])
+
+
 def compare_specifications(panel: pd.DataFrame) -> pd.DataFrame:
     """Pooled elasticity under progressively better specifications."""
     sample = panel[panel["usable"]]
@@ -224,10 +236,8 @@ def estimate_elasticities(
     panel: pd.DataFrame, with_specifications: bool = True
 ) -> ElasticityResults:
     """Estimate elasticities for every product in a prepared panel."""
-    panel = panel.copy()
     residuals, first_stage, f_statistic = fit_first_stage(panel)
-    key = pd.MultiIndex.from_frame(panel[["product_id", "week_start"]])
-    panel["price_residual"] = residuals.reindex(key).to_numpy()
+    panel = _with_price_residual(panel, residuals)
     sample = panel[panel["usable"]].copy()
     category_ids = np.sort(sample["category_id"].unique())
     price_terms = [f"log_price_{c}" for c in category_ids]

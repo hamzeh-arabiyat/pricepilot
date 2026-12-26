@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pricepilot.simulation.backtest import worker_pool
+from pricepilot.parallel import worker_pool
 from pricepilot.simulation.export import next_competitor_feed, observable_tables
 from pricepilot.simulation.market import expected_demand, management_price, simulate_market
 from pricepilot.simulation.parameters import SimulationConfig

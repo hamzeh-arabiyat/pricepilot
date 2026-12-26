@@ -11,10 +11,10 @@ from streamlit.testing.v1 import AppTest
 
 from pricepilot.config import get_settings
 from pricepilot.optimization.policy import PricingPolicy
-from pricepilot.reporting.pdf import build_executive_report
+from pricepilot.reporting.pdf import _evidence, build_executive_report
 from pricepilot.services import store as store_module
 from pricepilot.services.recommendations import generate_recommendations
-from pricepilot.services.store import SnapshotStore, export_snapshot
+from pricepilot.services.store import SnapshotStore, export_snapshot, latest_run
 
 pytestmark = pytest.mark.integration
 PAGES = [
@@ -136,6 +136,13 @@ def test_approval_needs_the_access_key(store, trained, monkeypatch) -> None:
         monkeypatch.undo()
         get_settings.cache_clear()
         st.cache_data.clear()
+
+
+def test_demand_page_and_report_quote_the_supplier_interval(active_store) -> None:
+    bootstrap = latest_run(active_store, "elasticity")["metrics"]["supplier_bootstrap"]
+    interval = f"{bootstrap['ci_low']:.2f} to {bootstrap['ci_high']:.2f}"
+    assert any(interval in caption.value for caption in run("demand").caption)
+    assert interval in _evidence(active_store)
 
 
 def test_report_is_a_two_page_pdf(active_store) -> None:

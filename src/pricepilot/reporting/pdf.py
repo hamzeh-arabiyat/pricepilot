@@ -304,7 +304,8 @@ def _evidence(store: Store) -> str:
         f"{naive['test_wape_4w']:.1%} for a seasonal naive forecast. "
         f"<b>Price response.</b> The average elasticity is "
         f"{preferred['elasticity']:.2f} (95% interval {preferred['ci_low']:.2f} to "
-        f"{preferred['ci_high']:.2f}), estimated from supplier cost changes. "
+        f"{preferred['ci_high']:.2f}), estimated from supplier cost changes "
+        f"and resampled by supplier. "
         f"{reliability.get('low', 0)} products have too little evidence and go to manual review."
     )
 

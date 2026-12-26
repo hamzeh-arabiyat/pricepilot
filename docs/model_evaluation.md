@@ -116,7 +116,7 @@ They show that the method works when the world behaves roughly as assumed, and h
 
 ## Corrections
 
-A critical review in December 2026 found four mistakes in earlier published results. All are fixed above, and each has a test.
+A critical review in December 2026 found five mistakes in earlier published results. All are fixed, and each has a test.
 
 | Mistake | Effect |
 | --- | --- |
@@ -124,3 +124,4 @@ A critical review in December 2026 found four mistakes in earlier published resu
 | The volume floor blocked cost pass-through, and the live engine measured it differently from the tested one | Both now use the usual-margin floor. This raises the baseline gain to +3.3% and lowers units |
 | Forecast accuracy used prices and promotions set after the forecast date | 20.8% became 23.5% |
 | The revenue bridge counted mix between categories as volume | Volume effect corrected from -$1.04M to -$0.98M |
+| The interval of the average elasticity treated products as independent, although cost changes arrive by supplier | -2.78 to -2.51 became -2.81 to -2.46 |

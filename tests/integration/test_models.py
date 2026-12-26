@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pricepilot.econometrics.elasticity import estimate_elasticities
+from pricepilot.econometrics.bootstrap import supplier_bootstrap
+from pricepilot.econometrics.elasticity import estimate_elasticities, fit_average_elasticity
 from pricepilot.forecasting.features import (
     FEATURES,
     HORIZON,
@@ -44,6 +45,24 @@ def test_instrumented_estimate_is_closer_to_truth_than_naive(estimates, market) 
     error = scored["bias"].abs().tolist()
     assert error[-1] < 0.35 * error[0]
     assert scored["ci_low"].iloc[-1] <= scored["true_elasticity"].iloc[-1]
+
+
+def test_supplier_bootstrap_is_repeatable_and_surrounds_the_estimate(panel) -> None:
+    alone = supplier_bootstrap(panel, draws=8)
+    shared = supplier_bootstrap(panel, draws=8, workers=2)
+    assert shared == pytest.approx(alone)
+    assert alone["suppliers"] == panel["supplier_id"].nunique()
+    assert alone["ci_low"] < fit_average_elasticity(panel) < alone["ci_high"]
+
+
+def test_training_quotes_the_supplier_interval_and_keeps_the_estimate(store, estimates) -> None:
+    metrics = latest_run(store, "elasticity")["metrics"]
+    stored, bootstrap = metrics["specifications"], metrics["supplier_bootstrap"]
+    for column in ("std_error", "ci_low", "ci_high"):
+        assert stored[-1][column] == bootstrap[column]
+    original = estimates.specifications
+    assert [row["elasticity"] for row in stored] == pytest.approx(original["elasticity"].tolist())
+    assert [row["ci_low"] for row in stored[:-1]] == pytest.approx(original["ci_low"][:-1].tolist())
 
 
 def test_shrinkage_improves_product_estimates(estimates, market) -> None:

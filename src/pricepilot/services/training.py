@@ -11,6 +11,7 @@ from sqlalchemy import Connection, Engine, insert, update
 
 from pricepilot.data.ingest import upsert
 from pricepilot.database.models import ModelRun
+from pricepilot.econometrics.bootstrap import DRAWS, supplier_bootstrap
 from pricepilot.econometrics.elasticity import ElasticityResults, estimate_elasticities
 from pricepilot.econometrics.panel import load_panel
 from pricepilot.forecasting.training import (
@@ -66,12 +67,23 @@ def record_model_run(
     return connection.execute(statement.returning(ModelRun.model_run_id)).scalar_one()
 
 
-def store_elasticities(engine: Engine, results: ElasticityResults, through: pd.Timestamp) -> int:
+def quote_supplier_interval(specifications: pd.DataFrame, interval: dict) -> pd.DataFrame:
+    """Give the preferred specification, the last row, its wider supplier-based interval."""
+    quoted = specifications.drop(columns="p_value")
+    columns = ["std_error", "ci_low", "ci_high"]
+    quoted.loc[quoted.index[-1], columns] = [interval[c] for c in columns]
+    return quoted
+
+
+def store_elasticities(
+    engine: Engine, results: ElasticityResults, through: pd.Timestamp, interval: dict
+) -> int:
     """Persist product estimates and the category, control and specification tables."""
     metrics = {
         "categories": results.categories,
         "controls": results.controls,
-        "specifications": results.specifications,
+        "specifications": quote_supplier_interval(results.specifications, interval),
+        "supplier_bootstrap": interval,
         "diagnostics": results.diagnostics,
         "reliability": results.products["reliability"].value_counts().to_dict(),
     }
@@ -120,11 +132,14 @@ def store_forecasts(
     return run_id
 
 
-def train_models(engine: Engine, models_dir: Path) -> dict[str, int]:
+def train_models(
+    engine: Engine, models_dir: Path, bootstrap_draws: int = DRAWS, workers: int = 1
+) -> dict[str, int]:
     """Full training run: elasticities, model comparison, live forecasts."""
     panel = load_panel(engine)
     through = panel["week_start"].max()
-    elasticity_run = store_elasticities(engine, estimate_elasticities(panel), through)
+    interval = supplier_bootstrap(panel, bootstrap_draws, workers)
+    elasticity_run = store_elasticities(engine, estimate_elasticities(panel), through, interval)
     forecast = train_and_select(panel)
     path = save_model(forecast, models_dir)
     future = forecast_next_weeks(forecast.model, panel)

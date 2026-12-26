@@ -63,14 +63,16 @@ Products whose own price barely moved fall back to the category estimate. Low-re
 | Log-log OLS, no controls | -0.22 | Compares unlike products |
 | Log-log OLS with fixed effects | -1.21 | Still drops zero weeks |
 | Poisson with fixed effects | -1.94 | Still endogenous |
-| **Poisson with cost instrument** | **-2.65** (95% CI -2.78 to -2.51) | Used for pricing |
+| **Poisson with cost instrument** | **-2.65** (95% interval -2.81 to -2.46) | Used for pricing |
 | Truth in the simulator | -2.72 | Seen only after estimation |
 
 Against the true product-level values: correlation 0.80, bias +0.09, and the stated 95% intervals contain the truth 93.4% of the time. The intervals are therefore slightly too narrow.
 
 ## How wide is the interval, really?
 
-The table's interval clusters by product and takes the first stage as given. Both choices are optimistic: cost shocks hit all products of a supplier together, and the first stage is itself an estimate. Repeating both stages on 200 resamples of the 24 suppliers gives a standard error of 0.091 instead of 0.071, and an interval of **-2.81 to -2.46**. That is the interval to quote. It still contains the truth and excludes every simpler specification.
+The usual interval clusters by product and takes the first stage as given. That would be -2.78 to -2.51. Both choices are optimistic: cost shocks hit all products of a supplier together, and the first stage is itself an estimate. Training therefore repeats both stages on 200 resamples of the 24 suppliers. The standard error rises from 0.071 to 0.091, and the interval becomes **-2.81 to -2.46**. The table, the dashboard and the executive report all quote this one. It still contains the truth and excludes every simpler specification.
+
+The category and product intervals still treat products as independent, so they remain somewhat too narrow.
 
 Leaving out promotion weeks changes the estimate only from -2.65 to -2.67, so temporary discounts do not drive it. Reproduce the interval with `uv run --no-sync python scripts/elasticity_bootstrap.py`.
 

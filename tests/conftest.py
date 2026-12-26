@@ -85,7 +85,7 @@ def trained(engine: Engine, models_dir: Path) -> Engine:
     from pricepilot.services.recommendations import generate_recommendations
     from pricepilot.services.training import train_models
 
-    train_models(engine, models_dir)
+    train_models(engine, models_dir, bootstrap_draws=20)
     monitoring.refresh_competitor_prices(engine, seed=1)
     monitoring.detect_competitor_alerts(engine)
     generate_recommendations(engine, actor="test")

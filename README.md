@@ -62,7 +62,7 @@ make run
 
 Then open http://localhost:8501 for the dashboard and http://localhost:8000/docs for the API.
 
-`demo` builds a 120-product market in about two minutes. `full` builds the 1,000-product market behind the results above in about six minutes. Both use a private PostgreSQL server that the project starts for you.
+`demo` builds a 120-product market in about two minutes. `full` builds the 1,000-product market behind the results above in about nine minutes. Both use a private PostgreSQL server that the project starts for you.
 
 To look at the full results without building anything, run `setup`, then:
 
@@ -167,7 +167,7 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 
 ## Tests
 
-384 automated tests cover 97% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
+390 automated tests cover 97% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
 
 ```powershell
 .\scripts\tasks.ps1 test

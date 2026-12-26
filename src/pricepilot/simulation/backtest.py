@@ -11,9 +11,7 @@ reacts to the same costs, rivals and demand as everyone else.
 from __future__ import annotations
 
 import logging
-import multiprocessing
 from collections.abc import Iterable
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -31,6 +29,7 @@ from pricepilot.optimization.inputs import (
     demand_error_for,
     usual_margin_price,
 )
+from pricepilot.parallel import worker_pool
 from pricepilot.simulation.market import Market, management_price
 from pricepilot.simulation.strategies import EXISTING, PERFECT, STRATEGIES, Decision
 
@@ -39,15 +38,6 @@ logger = logging.getLogger(__name__)
 CYCLES = 6
 CYCLE_WEEKS = 4
 WINDOW = CYCLES * CYCLE_WEEKS
-
-
-def worker_pool(workers: int, **options) -> ProcessPoolExecutor:
-    """Workers that start as fresh processes on every platform.
-
-    Linux copies the running process by default. The numerical libraries already have threads
-    running by then, and a copied process can wait forever for a lock one of them held.
-    """
-    return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"), **options)
 
 
 @dataclass(frozen=True)

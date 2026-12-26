@@ -12,7 +12,7 @@ LAUNCH_RAMP_WEEKS = 10
 INSTRUMENT_LAG_WEEKS = 5
 
 _PANEL_SQL = """
-SELECT w.product_id, w.region_id, w.week_start, p.category_id, p.brand_tier,
+SELECT w.product_id, w.region_id, w.week_start, p.category_id, p.supplier_id, p.brand_tier,
        w.units, w.list_price, w.promo_discount_pct, w.unit_cost, w.is_stockout,
        w.on_hand_start, p.launch_date
 FROM mv_product_week w

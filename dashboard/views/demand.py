@@ -65,11 +65,15 @@ def _category_elasticity() -> None:
     figure.update_xaxes(title="Price elasticity (further left means more price sensitive)")
     st.subheader("Price sensitivity by category")
     ui.show(figure, "category_elasticity", "Category elasticities with 95% intervals", 360)
-    st.caption("A value of -2.5 means a 1% price increase lowers units by about 2.5%.")
+    st.caption(
+        "A value of -2.5 means a 1% price increase lowers units by about 2.5%. Category intervals "
+        "treat products as independent, so they are somewhat too narrow."
+    )
 
 
 def _specifications() -> None:
-    frame = pd.DataFrame(ui.latest_metrics("elasticity")["specifications"])
+    metrics = ui.latest_metrics("elasticity")
+    frame, bootstrap = pd.DataFrame(metrics["specifications"]), metrics["supplier_bootstrap"]
     frame["label"] = frame["specification"].str.replace(" (preferred)", "", regex=False)
     colors = [CONTEXT] * (len(frame) - 1) + [TEAL]
     figure = ui.intervals(frame, "elasticity", "ci_low", "ci_high", "label", colors, ".2f")
@@ -79,7 +83,11 @@ def _specifications() -> None:
     st.caption(
         "The same data gives very different answers. Simple regression understates price "
         "sensitivity because managers raise prices when demand is strong. The preferred model "
-        "uses supplier cost changes to separate the two."
+        "uses supplier cost changes to separate the two. "
+        f"Its average is {frame['elasticity'].iloc[-1]:.2f}, with a 95% interval of "
+        f"{bootstrap['ci_low']:.2f} to {bootstrap['ci_high']:.2f}. That interval comes from "
+        f"resampling the {bootstrap['suppliers']} suppliers, because their cost changes hit many "
+        "products at once. The other three treat products as independent."
     )
 
 

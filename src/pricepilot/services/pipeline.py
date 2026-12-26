@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import os
 
 import pandas as pd
 from sqlalchemy import Engine, inspect
@@ -15,6 +14,7 @@ from pricepilot.database.models import Base
 from pricepilot.database.queries import create_views, read_sql
 from pricepilot.econometrics.panel import load_panel
 from pricepilot.forecasting.training import TEST_WEEKS
+from pricepilot.parallel import default_workers
 from pricepilot.services.store import PostgresStore, latest_run
 from pricepilot.services.training import record_model_run
 from pricepilot.simulation.backtest import build_environment, run_backtest, summarize_backtest
@@ -67,7 +67,7 @@ def evaluate(engine: Engine, settings: Settings, quick: bool = False) -> pd.Data
     estimates = store.load("elasticities")
     specifications = pd.DataFrame(latest_run(store, "elasticity")["metrics"]["specifications"])
     realization = store.load("product_snapshot").set_index("product_id")["price_realization"]
-    workers = max(1, min(8, (os.cpu_count() or 2) - 2))
+    workers = default_workers()
 
     environment = build_environment(
         panel, market, realization, latest_run(store, "forecast")["model_name"], workers

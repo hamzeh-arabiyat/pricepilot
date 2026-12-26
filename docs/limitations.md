@@ -12,7 +12,7 @@ Read this before quoting any result.
 
 - The cost instrument is valid only if supplier costs do not affect demand except through our price.
 - The estimates lean slightly towards zero (average bias +0.09), and the 95% intervals cover the truth 93.4% of the time.
-- The quoted interval of the pooled estimate treats products as independent. Cost shocks arrive by supplier, and resampling suppliers gives a [wider interval](econometric_methodology.md#how-wide-is-the-interval-really).
+- The interval of the average elasticity comes from [resampling suppliers](econometric_methodology.md#how-wide-is-the-interval-really). Category and product intervals still treat products as independent, so they are somewhat too narrow.
 - 109 of 1,000 products have low reliability. They go to manual review.
 - Dropping stockout weeks removes some of the strongest weeks of demand.
 - Hidden truth was used during development to find specification errors. A real analyst could not do that.
