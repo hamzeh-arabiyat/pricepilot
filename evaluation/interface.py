@@ -70,7 +70,7 @@ class World(ABC):
     @property
     @abstractmethod
     def history(self) -> pd.DataFrame:
-        """HISTORY_COLUMNS, one row per product and week since launch, as the company recorded it."""
+        """HISTORY_COLUMNS, one row per product and week since launch, as recorded."""
 
     @abstractmethod
     def reset(self, luck_seed: int) -> None:

@@ -36,3 +36,9 @@ PricePilot and its own simulator share assumptions about demand. Two sets of tes
 **Always reported with it.** Units, the worst run, the number of price changes, contribution expected in the 13 weeks after the test (which exposes gains bought by driving customers away), and projected against realised gain.
 
 **What counts as success.** No average is quoted without the full list of markets. "PricePilot beats the managers" is claimed only for markets in which the mean gain is positive and at least 80% of runs are.
+
+**Sealed file.** The holdout holds six markets. Its SHA-256, taken before any pricing system ran on it:
+
+`126fd3356611678d58fbe83649b575a6af0c777432fe792531e491b951a9948c`
+
+The file itself is published after the single run, so anyone can check the fingerprint and repeat the test.
