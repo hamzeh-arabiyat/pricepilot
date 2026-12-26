@@ -41,7 +41,7 @@ def test_pipeline_from_nothing_to_snapshot(fresh_engine, tmp_path, monkeypatch, 
     monkeypatch.setattr(pipeline.SimulationConfig, "for_scale", lambda *_: tiny)
     store = PostgresStore(fresh_engine)
     monkeypatch.setattr("pricepilot.services.store.get_store", lambda: store)
-    monkeypatch.setattr("pricepilot.services.store.PostgresStore", lambda: store)
+    monkeypatch.setattr("pricepilot.services.store.PostgresStore", lambda *_: store)
 
     cli.main(["demo", "--quick"])
     assert "Demo ready" in capsys.readouterr().out

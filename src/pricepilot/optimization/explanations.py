@@ -51,13 +51,17 @@ def signed_dollars(value: float) -> str:
     return f"{'-' if value < 0 else '+'}${abs(value):,.0f}"
 
 
+def _position(gap: float) -> str:
+    if gap != gap:  # NaN: no competitor sells the product or the feed is stale
+        return "No current competitor price. "
+    if abs(gap) < 0.005:
+        return "Today's price matches the competitor average. "
+    return f"Today's price is {abs(gap):.0%} {'above' if gap > 0 else 'below'} competitors. "
+
+
 def rationale(row, policy: PricingPolicy) -> str:
     """One plain-English paragraph assembled only from computed fields."""
-    index = (
-        f"Price is {row.current_price / row.competitor_avg_price - 1:+.0%} against competitors. "
-        if row.competitor_avg_price == row.competitor_avg_price
-        else "No current competitor price. "
-    )
+    index = _position(row.current_price / row.competitor_avg_price - 1)
     if row.action == "maintain":
         return (
             f"Hold at ${row.current_price:,.2f}. {index}No permitted change offers a large "

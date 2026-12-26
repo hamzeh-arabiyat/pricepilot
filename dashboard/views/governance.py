@@ -1,0 +1,212 @@
+"""Model Performance and Governance: accuracy, evidence, data quality and audit trail."""
+
+from __future__ import annotations
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+
+from dashboard import components as ui
+from dashboard.theme import BLUE, CONTEXT, TEAL
+
+TIMESTAMP = "YYYY-MM-DD HH:mm"
+FEATURE_LABELS = {
+    "mean_4": "Average sales, last 4 weeks",
+    "mean_13": "Average sales, last 13 weeks",
+    "mean_26": "Average sales, last 26 weeks",
+    "national_mean_4": "National sales, last 4 weeks",
+    "national_mean_13": "National sales, last 13 weeks",
+    "price_vs_recent": "Price against recent average",
+    "promo_discount_pct": "Promotion depth",
+    "weeks_of_supply": "Stock cover",
+    "category_id": "Category",
+    "region_id": "Region",
+    "brand_tier": "Brand tier",
+}
+
+
+def _forecasts(simulation: dict | None) -> None:
+    metrics = ui.latest_metrics("forecast")
+    comparison = pd.DataFrame(metrics["comparison"])
+    st.subheader("Forecast accuracy on held-out weeks")
+    left, right = st.columns([1.1, 1])
+    with left:
+        figure = go.Figure(
+            go.Bar(
+                x=comparison["model"].str.replace(" ", "<br>"),
+                y=comparison["test_wape_4w"],
+                marker={
+                    "color": [TEAL if s else CONTEXT for s in comparison["selected"]],
+                    "cornerradius": 4,
+                },
+                text=[f"{v:.1%}" for v in comparison["test_wape_4w"]],
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate="%{x}: %{y:.1%}<extra></extra>",
+            )
+        )
+        if simulation:
+            floor = simulation["forecast_noise_floor"]["four_week_product_wape"]
+            figure.add_hline(
+                y=floor, line={"color": BLUE, "width": 1.6, "dash": "dash"},
+                annotation_text=f"Best<br>possible<br>{floor:.1%}", annotation_x=1.01,
+                annotation_xanchor="left", annotation_yanchor="middle",
+            )  # fmt: skip
+        figure.update_xaxes(showgrid=False)
+        figure.update_yaxes(tickformat=".0%", title="Weighted error, 4-week product demand")
+        figure.update_layout(margin={"l": 8, "r": 70, "t": 12, "b": 8})
+        ui.show(figure, "accuracy", "Weighted forecast error by model", 350)
+    with right:
+        number = st.column_config.NumberColumn
+        columns = ["model", "cv_wape", "test_wape", "test_mae", "test_rmse", "test_bias"]
+        st.dataframe(
+            comparison[columns],
+            hide_index=True,
+            column_config={
+                "model": "Model",
+                "cv_wape": number(
+                    "Validation WAPE",
+                    format="percent",
+                    help="Rolling-origin mean, used to choose.",
+                ),
+                "test_wape": number("Test WAPE", format="percent", help="Weekly, by region."),
+                "test_mae": number("Test MAE", format="%.2f"),
+                "test_rmse": number("Test RMSE", format="%.2f"),
+                "test_bias": number("Test bias", format="percent"),
+            },
+        )
+        st.caption(
+            "The chosen model (teal) is the simplest one within 1% of the best validation error. "
+            "The dashed line is the error that randomness alone would cause a perfect model. Only "
+            "a simulator can reveal it."
+        )
+    importance = pd.DataFrame(metrics["importance"]).head(8)
+    importance["label"] = (
+        importance["feature"]
+        .map(FEATURE_LABELS)
+        .fillna(importance["feature"].str.replace("_", " ").str.capitalize())
+    )
+    st.subheader("What drives the forecast")
+    figure = ui.bars(
+        importance,
+        "wape_increase",
+        "label",
+        "%{y}: error rises %{x:.3f} when shuffled<extra></extra>",
+        "{:.3f}".format,
+        color=BLUE,
+    )
+    ui.show(figure, "importance", "Permutation importance of forecast features", 300)
+    st.caption("Increase in weighted error when a feature is shuffled. Not a causal effect.")
+
+
+def _truth(simulation: dict | None) -> None:
+    st.subheader("Elasticity estimates against the hidden truth")
+    if simulation is None:
+        st.info("Run `pricepilot evaluate` to score the estimates.")
+        return
+    scores = simulation["elasticity_scores"]
+    columns = st.columns(4)
+    ui.kpi(columns[0], "Correlation with truth", f"{scores['correlation']:.2f}")
+    ui.kpi(
+        columns[1],
+        "Typical error (RMSE)",
+        f"{scores['rmse_shrunk']:.2f}",
+        delta=f"{scores['rmse_shrunk'] - scores['rmse_raw']:+.2f} from blending",
+        delta_color="inverse",
+    )
+    ui.kpi(
+        columns[2],
+        "95% interval coverage",
+        f"{scores['ci95_coverage']:.0%}",
+        help="Share of products whose true elasticity falls inside the interval. Ideal is 95%.",
+    )
+    ui.kpi(columns[3], "Average bias", f"{scores['bias']:+.2f}")
+    st.caption(
+        "Possible only because the market is simulated. The true values are kept in a separate "
+        "file that training and pricing code cannot import, and a test enforces that."
+    )
+
+
+def _quality() -> None:
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Rejected input rows")
+        issues = ui.load("data_quality")
+        if issues.empty:
+            st.info("No rows were rejected.")
+        else:
+            st.dataframe(
+                issues,
+                hide_index=True,
+                column_config={
+                    "table_name": "Table",
+                    "rule": "Rule",
+                    "rows_rejected": "Rows",
+                    "last_detected": st.column_config.DatetimeColumn("Last seen", format=TIMESTAMP),
+                },
+            )
+    with right:
+        st.subheader("Model runs")
+        runs = ui.load("model_runs")[["model_type", "model_name", "trained_through", "created_at"]]
+        st.dataframe(
+            runs,
+            hide_index=True,
+            column_config={
+                "model_type": "Type",
+                "model_name": "Model",
+                "trained_through": "Data through",
+                "created_at": st.column_config.DatetimeColumn("Run at", format=TIMESTAMP),
+            },
+        )
+
+
+def _audit() -> None:
+    st.subheader("Approval audit trail")
+    history = ui.load("recommendation_history")
+    history = history[history["to_status"].isin(["approved", "rejected"])]
+    if history.empty:
+        st.info("No decisions have been recorded yet.")
+    else:
+        shown = history[
+            ["created_at", "sku", "product_name", "to_status", "current_price",
+             "recommended_price", "actor", "note"]
+        ]  # fmt: skip
+        st.dataframe(shown, hide_index=True)
+        ui.download(shown, "audit_trail")
+    st.subheader("Automation runs")
+    runs = ui.load("workflow_runs")
+    if runs.empty:
+        st.info("No n8n workflow has reported a run yet.")
+    else:
+        columns = ["workflow_name", "status", "started_at", "seconds", "execution_key"]
+        st.dataframe(runs[columns], hide_index=True)
+
+
+def _controls() -> None:
+    with st.expander("Controls in place"):
+        st.markdown(
+            """
+- **People decide.** Every change needs an approval with a name. Manual-review items also need a
+  written reason. No outside pricing system is connected.
+- **The audit trail cannot be edited.** A database trigger blocks updates and deletes.
+- **Weak evidence stops automation.** Unreliable elasticities, stale competitor prices and
+  below-cost items go to a person.
+- **Limits always apply.** Price moves are capped at 10%, prices stay near last year's range, and
+  total units may not fall more than 3%.
+- **Hidden values stay hidden.** Tests fail the build if model code imports simulator parameters.
+            """
+        )
+
+
+def render() -> None:
+    """Draw the page."""
+    ui.header(
+        "Model Performance and Governance",
+        "How accurate the models are, where they fail, and the controls around them.",
+    )
+    simulation = ui.latest_metrics("simulation")
+    _forecasts(simulation)
+    _truth(simulation)
+    _controls()
+    _quality()
+    _audit()

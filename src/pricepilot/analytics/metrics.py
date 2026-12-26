@@ -62,14 +62,17 @@ def overview(store: Store) -> dict[str, object]:
     return {"period_end": dates["last_week"], "weeks": 13, "metrics": metrics}
 
 
-def recommendation_totals(recommendations: pd.DataFrame) -> dict[str, float | int]:
+def recommendation_totals(
+    recommendations: pd.DataFrame, catalogue_units: float | None = None
+) -> dict[str, float | int]:
     """Counts by action and projected impact of the changes actually proposed.
 
     Manual-review items are excluded from the impact: nothing is proposed for them yet.
+    Pass ``catalogue_units`` to measure a filtered selection against the whole catalogue.
     """
     counts = recommendations["action"].value_counts()
     proposed = recommendations[recommendations["action"].isin(["increase", "decrease"])]
-    units = recommendations["current_demand"].sum()
+    units = catalogue_units or recommendations["current_demand"].sum()
     units_change = (proposed["projected_demand"] - proposed["current_demand"]).sum()
     return {
         **{a: int(counts.get(a, 0)) for a in ("increase", "decrease", "maintain", "manual_review")},
