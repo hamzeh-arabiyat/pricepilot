@@ -1,0 +1,87 @@
+"""Access to the versioned SQL files in ``sql/``."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import pandas as pd
+from sqlalchemy import Engine, text
+
+from pricepilot.config import PROJECT_ROOT
+
+SQL_DIR = PROJECT_ROOT / "sql"
+_VIEW = re.compile(r"CREATE (MATERIALIZED )?VIEW (\w+)", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class BusinessQuery:
+    """A named analytical query and the business question it answers."""
+
+    name: str
+    question: str
+    sql: str
+
+
+@lru_cache
+def business_queries() -> dict[str, BusinessQuery]:
+    """Load every query in ``sql/queries``, keyed by name without its numeric prefix."""
+    found = {}
+    for path in sorted((SQL_DIR / "queries").glob("*.sql")):
+        sql = path.read_text(encoding="utf-8")
+        question = next(
+            line.removeprefix("-- question:").strip()
+            for line in sql.splitlines()
+            if line.startswith("-- question:")
+        )
+        name = path.stem.split("_", 1)[1]
+        found[name] = BusinessQuery(name, question, sql)
+    return found
+
+
+def _numeric(frame: pd.DataFrame) -> pd.DataFrame:
+    """Convert Decimal columns (NUMERIC) to float for analysis."""
+    for column in frame.select_dtypes(include="object").columns:
+        first = frame[column].dropna()
+        if len(first) and isinstance(first.iloc[0], Decimal):
+            frame[column] = frame[column].astype(float)
+    return frame
+
+
+def read_sql(engine: Engine, sql: str, params: dict[str, Any] | None = None) -> pd.DataFrame:
+    """Run a parameterised statement and return a DataFrame with float (not Decimal) columns."""
+    with engine.connect() as connection:
+        result = connection.execute(text(sql), params or {})
+        return _numeric(pd.DataFrame(result.fetchall(), columns=list(result.keys())))
+
+
+def run_query(engine: Engine, name: str) -> pd.DataFrame:
+    """Run one of the named business queries."""
+    return read_sql(engine, business_queries()[name].sql)
+
+
+def _view_files() -> list[Path]:
+    return sorted((SQL_DIR / "views").glob("*.sql"))
+
+
+def create_views(engine: Engine) -> None:
+    """Drop and recreate all views. Safe to run after every migration."""
+    definitions = [(path, _VIEW.search(path.read_text(encoding="utf-8"))) for path in _view_files()]
+    with engine.begin() as connection:
+        for _, match in reversed(definitions):
+            kind = "MATERIALIZED VIEW" if match.group(1) else "VIEW"
+            connection.execute(text(f"DROP {kind} IF EXISTS {match.group(2)} CASCADE"))
+        for path, _ in definitions:
+            connection.exec_driver_sql(path.read_text(encoding="utf-8"))
+    refresh_materialized_views(engine)
+
+
+def refresh_materialized_views(engine: Engine) -> None:
+    """Refresh the weekly fact table after new source data arrives."""
+    with engine.begin() as connection:
+        connection.execute(text("REFRESH MATERIALIZED VIEW mv_product_week"))
+        connection.execute(text("ANALYZE"))

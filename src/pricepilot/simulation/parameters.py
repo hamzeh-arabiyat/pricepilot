@@ -1,0 +1,141 @@
+"""Parameters of the synthetic market.
+
+These numbers ARE the ground truth, so nothing outside ``pricepilot.simulation`` may import
+this module (enforced by ``tests/unit/test_architecture.py``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+
+
+@dataclass(frozen=True)
+class CategorySpec:
+    """Economic profile of one product category."""
+
+    name: str
+    code: str
+    share: float  # share of catalogue
+    cost_median: float  # USD landed cost
+    cost_sigma: float  # log dispersion of cost across SKUs
+    markup: float  # typical markup over landed cost
+    elasticity: float  # mean own-price elasticity
+    cross_elasticity: float  # mean elasticity w.r.t. competitor price
+    weekly_units: float  # median weekly units per product-region
+    season: tuple[tuple[float, float], ...]  # (log amplitude, peak week) for annual, semiannual
+    annual_trend: float
+    wholesale_share: float
+    parts: tuple[str, ...]
+
+
+# Elasticities are centred near the mean own-price elasticity of -2.6 reported in the
+# Bijmolt, van Heerde & Pieters (2005) meta-analysis; category spread is our assumption.
+# fmt: off
+CATEGORIES: tuple[CategorySpec, ...] = (
+    CategorySpec("Brake Components", "BRK", .13, 34, .55, .62, -2.60, 0.55, 1.6,
+                 ((.08, 42), (.03, 10)), .02, .55,
+                 ("Ceramic Brake Pad Set", "Vented Brake Rotor", "Brake Caliper", "Brake Hose",
+                  "Wheel Cylinder", "Brake Drum")),
+    CategorySpec("Oil & Lubricants", "OIL", .09, 16, .45, .42, -3.50, 1.00, 3.4,
+                 ((.06, 24), (.05, 15)), .03, .60,
+                 ("Full Synthetic Motor Oil 5qt", "Gear Oil 1qt", "ATF Fluid 1gal",
+                  "Chain Lube", "Fork Oil 1L", "Grease Cartridge")),
+    CategorySpec("Filters", "FLT", .12, 9, .50, .75, -2.30, 0.70, 3.0,
+                 ((.05, 26), (.04, 16)), .02, .58,
+                 ("Oil Filter", "Engine Air Filter", "Cabin Air Filter", "Fuel Filter",
+                  "Transmission Filter Kit")),
+    CategorySpec("Batteries", "BAT", .07, 82, .35, .42, -3.10, 0.80, 1.2,
+                 ((.18, 2), (.10, 4)), .03, .45,
+                 ("AGM Battery", "Flooded Battery", "Powersports Battery", "Deep Cycle Battery")),
+    CategorySpec("Suspension", "SUS", .10, 58, .50, .58, -2.60, 0.50, .9,
+                 ((.07, 20), (.02, 12)), .01, .50,
+                 ("Strut Assembly", "Shock Absorber", "Control Arm", "Ball Joint",
+                  "Sway Bar Link")),
+    CategorySpec("Motorcycle Accessories", "MOT", .12, 38, .65, .85, -2.35, 0.60, 1.4,
+                 ((.60, 23), (.08, 18)), .05, .25,
+                 ("Handlebar Grip Set", "Saddlebag", "LED Turn Signal Kit", "Windshield",
+                  "Crash Bar", "Phone Mount", "Heated Grip Kit")),
+    CategorySpec("Engine Components", "ENG", .12, 46, .70, .66, -2.30, 0.45, .9,
+                 ((.04, 22), (.02, 14)), .01, .52,
+                 ("Timing Belt Kit", "Valve Cover Gasket", "Engine Mount", "Spark Plug Set",
+                  "Piston Ring Set", "Oil Pump")),
+    CategorySpec("Electrical Components", "ELC", .10, 52, .65, .68, -2.45, 0.60, 1.1,
+                 ((.07, 1), (.03, 5)), .04, .48,
+                 ("Alternator", "Starter Motor", "Ignition Coil", "Oxygen Sensor",
+                  "Relay Kit", "Regulator Rectifier")),
+    CategorySpec("Tires", "TIR", .08, 88, .35, .34, -3.60, 1.00, 1.6,
+                 ((.10, 45), (.16, 17)), .02, .40,
+                 ("All-Season Tire", "Winter Tire", "Performance Tire", "Motorcycle Rear Tire",
+                  "Motorcycle Front Tire", "Light Truck Tire")),
+    CategorySpec("Cooling Systems", "COL", .07, 44, .60, .64, -2.40, 0.55, 1.0,
+                 ((.28, 29), (.03, 3)), .02, .52,
+                 ("Radiator", "Water Pump", "Thermostat Housing", "Cooling Fan Assembly",
+                  "Coolant 1gal", "Radiator Hose Kit")),
+)
+# fmt: on
+
+# Fictional brands: tier -> (names, cost multiplier, markup multiplier, elasticity shift)
+BRAND_TIERS: dict[str, tuple[tuple[str, ...], float, float, float]] = {
+    "Premium": (("Halcyon", "Torqline", "Apexion"), 1.30, 1.10, 0.25),
+    "Standard": (("RoadForge", "Driveton", "Keystar", "MotoMeridian"), 1.00, 1.00, 0.00),
+    "Value": (("EconoParts", "Baseline"), 0.75, 0.90, -0.30),
+}
+BRAND_TIER_SHARE = {"Premium": 0.25, "Standard": 0.50, "Value": 0.25}
+
+# region -> (states, demand share multiplier, seasonal intensity)
+REGIONS: dict[str, tuple[tuple[str, ...], float, float]] = {
+    "West": (("CA", "WA", "OR", "AZ", "CO"), 1.10, 0.75),
+    "South": (("TX", "FL", "GA", "NC", "TN"), 1.30, 0.65),
+    "Midwest": (("IL", "OH", "MI", "MN", "WI"), 0.90, 1.30),
+    "Northeast": (("NY", "PA", "MA", "NJ", "CT"), 0.80, 1.30),
+}
+
+# competitor -> (price position vs. market, share of catalogue carried, segment)
+COMPETITORS: dict[str, tuple[float, float, str]] = {
+    "PartsHarbor": (0.95, 0.85, "Online discounter"),
+    "AutoSummit": (1.03, 0.80, "National chain"),
+    "GearBarn": (0.99, 0.70, "National chain"),
+    "MotoVault": (1.07, 0.55, "Powersports specialist"),
+    "ValueWrench": (0.90, 0.65, "Online discounter"),
+}
+
+
+@dataclass(frozen=True)
+class SimulationConfig:
+    """Size and behaviour of the simulated market."""
+
+    n_products: int
+    n_retail_customers: int
+    n_wholesale_customers: int
+    seed: int
+    n_weeks: int = 104
+    start: date = date(2024, 12, 2)  # a Monday
+
+    # Demand
+    elasticity_sd: float = 0.45  # product heterogeneity within category
+    cross_elasticity_sd: float = 0.12
+    dispersion: float = 0.15  # negative binomial alpha
+    promo_lift: float = 0.12  # log lift beyond the price cut itself
+    shock_sd: float = 0.15  # unobserved product-week demand shock (stationary sd)
+    shock_persistence: float = 0.80
+
+    # Management pricing behaviour. price_on_shock > 0 is what makes price endogenous:
+    # managers raise prices when they can see demand is strong, and the analyst cannot.
+    price_on_shock: float = 0.25
+    price_noise_sd: float = 0.035
+    competitor_follow: float = 0.25
+    markup_dispersion: float = 0.18
+
+    # Feed quality
+    competitor_missing_rate: float = 0.10
+    competitor_error_rate: float = 0.001
+
+    @classmethod
+    def for_scale(cls, scale: str, seed: int) -> SimulationConfig:
+        """Preset sizes: ``demo`` starts in seconds, ``full`` is the documented analysis."""
+        if scale == "full":
+            return cls(1000, 9000, 700, seed)
+        if scale == "demo":
+            return cls(120, 1500, 120, seed)
+        raise ValueError(f"unknown scale {scale!r}")
