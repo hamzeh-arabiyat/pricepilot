@@ -1,17 +1,17 @@
 policy,strategy,contribution_change_pct,units_change_pct
 Volume floor at starting prices,Existing pricing,0.00000,0.00000
-Volume floor at starting prices,Cost-plus,0.01238,-0.00256
-Volume floor at starting prices,PricePilot,-0.12432,0.43496
-Volume floor at starting prices,Perfect information,-0.10719,0.43752
+Volume floor at starting prices,Cost-plus,0.01245,-0.00256
+Volume floor at starting prices,PricePilot,-0.21742,0.42310
+Volume floor at starting prices,Perfect information,-0.20214,0.41452
 Default: volume floor at usual margins,Existing pricing,0.00000,0.00000
-Default: volume floor at usual margins,Cost-plus,0.01238,-0.00256
-Default: volume floor at usual margins,PricePilot,-0.03860,0.13171
-Default: volume floor at usual margins,Perfect information,-0.01168,0.09852
+Default: volume floor at usual margins,Cost-plus,0.01245,-0.00256
+Default: volume floor at usual margins,PricePilot,-0.05214,0.13594
+Default: volume floor at usual margins,Perfect information,-0.04784,0.13837
 "Default, and reviewers restore usual margins",Existing pricing,0.00000,0.00000
-"Default, and reviewers restore usual margins",Cost-plus,0.01238,-0.00256
-"Default, and reviewers restore usual margins",PricePilot,0.01420,0.01641
-"Default, and reviewers restore usual margins",Perfect information,0.01810,0.02505
+"Default, and reviewers restore usual margins",Cost-plus,0.01245,-0.00256
+"Default, and reviewers restore usual margins",PricePilot,0.00772,0.04499
+"Default, and reviewers restore usual margins",Perfect information,0.01145,0.05006
 Also no volume floor,Existing pricing,0.00000,0.00000
-Also no volume floor,Cost-plus,0.01238,-0.00256
-Also no volume floor,PricePilot,0.01420,0.01641
-Also no volume floor,Perfect information,0.01810,0.02505
+Also no volume floor,Cost-plus,0.01245,-0.00256
+Also no volume floor,PricePilot,0.00772,0.04499
+Also no volume floor,Perfect information,0.01145,0.05006
