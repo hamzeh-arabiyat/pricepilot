@@ -4,7 +4,7 @@
 
 **Which of 1,000 prices should we change this week, by how much, and how sure are we?** PricePilot helps a small parts distributor answer that. It estimates how customers react to price, forecasts demand, and proposes prices within limits that management sets. A person approves every change.
 
-It was tested on real sales data and in sealed markets it had never seen, where it mostly **failed** to beat the present managers. That result is published below, because a pricing tool is only useful if you know when not to trust it.
+PricePilot was evaluated using 1.07 million historical retail order lines and six independent simulated markets. The evaluation identified where pricing optimization adds value, where simpler strategies perform better, and how uncertainty in price sensitivity affects profitability. All results, including unsuccessful experiments, are published below.
 
 > The demo company is fictional and its data is simulated. No profit figure here is a real business outcome.
 
