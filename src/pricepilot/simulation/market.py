@@ -358,6 +358,9 @@ def _run_inventory(market: Market, rng: np.random.Generator) -> list[dict]:
         sales[:, :, t] = np.minimum(demand[:, :, t], on_hand) * live
         on_hand = on_hand - sales[:, :, t]
         end_qty[:, :, t] = on_hand * live
+        if t > 0:  # initial stock of a product launched mid-history is a receipt that week
+            launching = live & ~launched[:, t - 1][:, None]
+            received[:, :, t] = np.where(launching, start_qty[:, :, t], received[:, :, t])
         recent = 0.85 * recent + 0.15 * np.where(live, sales[:, :, t], recent)
         outstanding = pipeline[:, :, t + 1 :].sum(axis=2)
         rate = 0.5 * recent + 0.5 * typical
