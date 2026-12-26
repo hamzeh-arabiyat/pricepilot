@@ -100,7 +100,7 @@ Bold marks conditions in which a simpler strategy beat PricePilot. *Cost-plus an
 | Default, and reviewers restore usual margins at once | +0.8% | +4.5% | +1.2% | +1.1% |
 | Also no volume floor | +0.8% | +4.5% | +1.2% | +1.1% |
 
-The rest of the loss comes from products that end up below cost with limits that contradict each other. They wait for a person and keep their old price in the simulation until someone acts. After a cost shock, clear the review queue first, or use cost-plus for the first weeks. Reproduce the table with `uv run --no-sync python scripts/cost_shock_limits.py`.
+Almost all of the loss comes from products that end up below cost with limits that contradict each other. They wait for a person and keep their old price in the simulation until someone acts. After a cost shock, clear the review queue first, or use cost-plus for the first weeks. Reproduce the table with `uv run --no-sync python scripts/cost_shock_limits.py`.
 
 **A volume floor is a real choice.** Tying the floor to starting prices instead of usual margins cuts the gain from +2.1% to +0.8%. Removing it raises the gain to +5.1% and loses 7.8% of units.
 
