@@ -215,15 +215,13 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 ## Limitations
 
 - The gain in the simulator did not carry over to unfamiliar markets. Treat projections as ideas to test.
-- No real company has used it. Elasticity and pricing were never tested on real data, only forecasts were.
 - Products are priced one by one, without substitutes or bundles.
-- There are no user accounts. Live Claude answers, Slack delivery and a hosted demo have not been tried.
 
 [All limitations](docs/limitations.md)
 
 ## Development
 
-I set the business problem, the requirements and the test rules, and built this with heavy use of AI coding tools. The evaluation protocol, sealed tests and published corrections are there so that anyone can check the results.
+I defined the business problem, analytical requirements and evaluation criteria for PricePilot. I used AI-assisted development tools extensively throughout implementation. The project includes reproducible experiments, independent holdout tests and documented corrections to support transparent evaluation.
 
 ## License
 
