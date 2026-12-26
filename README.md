@@ -90,7 +90,7 @@ make run
 
 Then open http://localhost:8501 for the dashboard and http://localhost:8000/docs for the API.
 
-`demo` builds a 120-product market in about two minutes. `full` builds the 1,000-product market behind the first results table in about eight minutes. Both use a private PostgreSQL server that the project starts for you.
+`demo` builds a 120-product market in two to three minutes. `full` builds the 1,000-product market behind the first results table in about eight minutes. Both use a private PostgreSQL server that the project starts for you.
 
 To look at the full results without building anything, run `setup`, then:
 
