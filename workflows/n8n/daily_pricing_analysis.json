@@ -1,0 +1,486 @@
+{
+  "id": "pricepilot-daily",
+  "name": "PricePilot: daily pricing analysis",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 6
+            }
+          ]
+        }
+      },
+      "id": "598e4df5-e98b-5de2-b809-4813747387b0",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -80
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b6dc594b-7543-5dca-9327-ebed38be77ef",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pricepilot-daily-api_url",
+              "name": "api_url",
+              "value": "http://api:8000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "96fe92c6-46cf-53f3-8b59-30c8390c0935",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Daily pricing analysis\nLoads the competitor feed, checks data quality, refreshes forecasts and proposes prices.\n\nEvery call is safe to repeat. Prices are **proposed**, never applied.\n\nSlack and email are switched off.",
+        "width": 420,
+        "height": 220
+      },
+      "id": "e1d9a7e8-a067-5a8b-a6cd-cd67604a1908",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'running', details: {} }) }}"
+      },
+      "id": "ce8ee422-410d-57a2-99da-eb9d9a7eeae5",
+      "name": "Log start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/competitor-refresh",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "70816815-7533-58d1-a444-467e5f806c6f",
+      "name": "Load competitor prices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/data-quality",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "b5a0c71d-419f-56fa-a7d2-e35f52832e9a",
+      "name": "Check data quality",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ebda4b14-3535-5ec0-a410-993433a2d897",
+              "leftValue": "={{ $json.passed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4b813f8e-922a-57fd-a03a-d3e32f5baebc",
+      "name": "Data is good",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/forecast-refresh",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "424ac79a-979d-5fad-816e-acc7cf639d9f",
+      "name": "Refresh forecasts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/recommendations/generate",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "324e2efb-db69-5530-bc2f-caa0eb0acdf7",
+      "name": "Generate recommendations",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#pricing"
+        },
+        "text": "=PricePilot proposed {{ $('Generate recommendations').first().json.counts.increase }} increases and {{ $('Generate recommendations').first().json.counts.decrease }} decreases. {{ $('Generate recommendations').first().json.counts.manual_review }} products need a person. Projected contribution over four weeks: ${{ Math.round($('Generate recommendations').first().json.projected_profit_impact).toLocaleString('en-US') }} (model estimate).",
+        "otherOptions": {}
+      },
+      "id": "085f7a45-36b7-5fe7-8ef9-af257b292c0d",
+      "name": "Post to Slack (off)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -100
+      ],
+      "disabled": true,
+      "credentials": {
+        "slackApi": {
+          "id": "slack-placeholder",
+          "name": "Slack (add yours)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "pricepilot@example.com",
+        "toEmail": "pricing-team@example.com",
+        "subject": "Daily price recommendations are ready",
+        "emailFormat": "text",
+        "text": "=PricePilot proposed {{ $('Generate recommendations').first().json.counts.increase }} increases and {{ $('Generate recommendations').first().json.counts.decrease }} decreases. {{ $('Generate recommendations').first().json.counts.manual_review }} products need a person. Projected contribution over four weeks: ${{ Math.round($('Generate recommendations').first().json.projected_profit_impact).toLocaleString('en-US') }} (model estimate).",
+        "options": {}
+      },
+      "id": "ff1fd2e4-91d3-57f2-a6df-219bfa11a999",
+      "name": "Send email (off)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1980,
+        -100
+      ],
+      "disabled": true,
+      "credentials": {
+        "smtp": {
+          "id": "smtp-placeholder",
+          "name": "SMTP (add yours)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'success', details: { rows_loaded: $('Load competitor prices').first().json.rows_loaded, batch_key: $('Generate recommendations').first().json.batch_key } }) }}"
+      },
+      "id": "3941f5b2-0a4b-5388-b722-02c6fcfb3a04",
+      "name": "Log success",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "errorMessage": "=Pricing stopped. Failed checks: {{ $json.checks.filter(c => !c.passed).map(c => c.check).join(', ') }}"
+      },
+      "id": "e2543f91-cf3a-55ed-9d43-f7b3b7bd80f3",
+      "name": "Stop: data failed checks",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Slack (off)": {
+      "main": [
+        [
+          {
+            "node": "Send email (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Log start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log start": {
+      "main": [
+        [
+          {
+            "node": "Load competitor prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load competitor prices": {
+      "main": [
+        [
+          {
+            "node": "Check data quality",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check data quality": {
+      "main": [
+        [
+          {
+            "node": "Data is good",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data is good": {
+      "main": [
+        [
+          {
+            "node": "Refresh forecasts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop: data failed checks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refresh forecasts": {
+      "main": [
+        [
+          {
+            "node": "Generate recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate recommendations": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email (off)": {
+      "main": [
+        [
+          {
+            "node": "Log success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "timezone": "America/New_York",
+    "errorWorkflow": "pricepilot-errors"
+  },
+  "pinData": {},
+  "tags": []
+}

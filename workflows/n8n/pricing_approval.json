@@ -1,0 +1,317 @@
+{
+  "id": "pricepilot-approval",
+  "name": "PricePilot: pricing approval",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "pricing-approval",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "3c322796-9e13-546b-8ec9-9738e961b638",
+      "name": "Receive decision",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "pricing-approval",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## Pricing approval\nPOST a decision to `/webhook/pricing-approval` with the `X-API-Key` header:\n```\n{ \"recommendation_id\": 12, \"decision\": \"approve\", \"actor\": \"pricing.manager\", \"note\": \"\" }\n```\nRecords the decision in the audit trail. **No price is changed anywhere.** A second decision on the same item returns 409.",
+        "width": 460,
+        "height": 280
+      },
+      "id": "e209b37c-744c-593a-8b39-d108e9ba6cee",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -500,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pricepilot-approval-api_url",
+              "name": "api_url",
+              "value": "http://api:8000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "33b6693d-3bce-570e-95a5-3dce8e43abd0",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('Receive decision').first().json.body ?? {};\nconst id = Number(body.recommendation_id);\nconst actor = String(body.actor ?? '').trim().slice(0, 60);\nconst note = String(body.note ?? '').trim().slice(0, 500) || null;\nconst problems = [];\nif (!Number.isInteger(id) || id < 1) problems.push('recommendation_id must be a positive integer');\nif (!['approve', 'reject'].includes(body.decision)) problems.push('decision must be approve or reject');\nif (actor.length < 2) problems.push('actor is required');\nreturn [{ json: { valid: problems.length === 0, problems, id, decision: body.decision, actor, note } }];"
+      },
+      "id": "24296912-e566-57c6-9f3e-43a687eb5d0b",
+      "name": "Check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "85779f13-03ad-5028-bf6b-7458a2899fbe",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "966cb926-bcc9-5abe-b8e1-9ce912cde5d9",
+      "name": "Request is valid",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/recommendations/{{ $json.id }}/{{ $json.decision }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ actor: $json.actor, note: $json.note }) }}"
+      },
+      "id": "85a47824-8ba7-5977-8530-286bff71f0b9",
+      "name": "Record decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'success', details: { recommendation_id: $('Check request').first().json.id, decision: $('Check request').first().json.decision } }) }}"
+      },
+      "id": "6a248808-928a-523b-b14e-b7c516f3b58e",
+      "name": "Log success",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($('Record decision').first().json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "2b65f30e-4a4a-574b-87bc-5023a6dce5e6",
+      "name": "Reply: recorded",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'The API refused the decision', detail: String($json.error?.message ?? '').match(/message\\W+([\\w .,'-]+)/)?.[1] ?? 'See the API log' }) }}",
+        "options": {
+          "responseCode": "={{ Number($json.error?.status ?? $json.error?.httpCode) || 502 }}"
+        }
+      },
+      "id": "66d2ef33-4f3b-52a4-bbd0-96689f32ebe6",
+      "name": "Reply: refused",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ error: 'Invalid request', detail: $json.problems }) }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "3d1f08b2-74f6-573b-95a4-6cbfebbea5da",
+      "name": "Reply: invalid",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Receive decision": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check request": {
+      "main": [
+        [
+          {
+            "node": "Request is valid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request is valid": {
+      "main": [
+        [
+          {
+            "node": "Record decision",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: invalid",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record decision": {
+      "main": [
+        [
+          {
+            "node": "Log success",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: refused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log success": {
+      "main": [
+        [
+          {
+            "node": "Reply: recorded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "timezone": "America/New_York",
+    "errorWorkflow": "pricepilot-errors"
+  },
+  "pinData": {},
+  "tags": []
+}

@@ -1,0 +1,332 @@
+{
+  "id": "pricepilot-weekly",
+  "name": "PricePilot: weekly executive report",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "id": "b675cbb6-539b-5280-8532-c0c75654890f",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -80
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "0bea3b9d-4b88-56b6-8cf4-f20b8ae1d64d",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pricepilot-weekly-api_url",
+              "name": "api_url",
+              "value": "http://api:8000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c855f268-e899-514c-9845-83ce602c7035",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Weekly executive report\nGets the report on Monday morning. The text says whether Claude or the offline template wrote it.\n\nWith AI switched on, this makes a paid API call, limited by the daily budget in the API settings.",
+        "width": 420,
+        "height": 220
+      },
+      "id": "260dd665-8d54-5782-9cea-290aaae2e57f",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'running', details: {} }) }}"
+      },
+      "id": "3f7a5177-1448-58c5-9ae3-e75889db4a17",
+      "name": "Log start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Settings').first().json.api_url }}/reports/weekly",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "5f745e52-8b1a-59c8-bc1c-c74ba29aa968",
+      "name": "Get weekly report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "const { answer, label } = $input.first().json;\nconst list = (title, items) => (items.length ? [title, ...items.map((i) => `- ${i}`)] : []);\nconst text = [\n  answer.headline,\n  'Performance', answer.performance,\n  'Margin drivers', answer.margin_drivers,\n  'Competitors', answer.competitor_activity,\n  'Recommendations', answer.recommendations,\n  ...list('Risks', answer.risks),\n  ...list('Decisions needed', answer.decisions_needed),\n  `${label}. All data is synthetic.`,\n].join('\\n\\n');\nreturn [{ json: { text, label } }];"
+      },
+      "id": "b1bad63a-e2c4-535e-b9be-2504b78da6ce",
+      "name": "Format report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#pricing"
+        },
+        "text": "={{ $('Format report').first().json.text }}",
+        "otherOptions": {}
+      },
+      "id": "ada07da5-8c68-588d-8b78-edac3ae2634e",
+      "name": "Post to Slack (off)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "disabled": true,
+      "credentials": {
+        "slackApi": {
+          "id": "slack-placeholder",
+          "name": "Slack (add yours)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "pricepilot@example.com",
+        "toEmail": "pricing-team@example.com",
+        "subject": "PricePilot weekly pricing report",
+        "emailFormat": "text",
+        "text": "={{ $('Format report').first().json.text }}",
+        "options": {}
+      },
+      "id": "66ffc6ff-2683-552a-8c18-a28615c974b1",
+      "name": "Send email (off)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        0
+      ],
+      "disabled": true,
+      "credentials": {
+        "smtp": {
+          "id": "smtp-placeholder",
+          "name": "SMTP (add yours)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'success', details: { source: $('Format report').first().json.label } }) }}"
+      },
+      "id": "58ebc30c-c56c-5dbd-9473-31fe035cf682",
+      "name": "Log success",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Slack (off)": {
+      "main": [
+        [
+          {
+            "node": "Send email (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Log start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log start": {
+      "main": [
+        [
+          {
+            "node": "Get weekly report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get weekly report": {
+      "main": [
+        [
+          {
+            "node": "Format report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format report": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email (off)": {
+      "main": [
+        [
+          {
+            "node": "Log success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "timezone": "America/New_York",
+    "errorWorkflow": "pricepilot-errors"
+  },
+  "pinData": {},
+  "tags": []
+}

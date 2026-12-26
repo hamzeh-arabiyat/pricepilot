@@ -1,0 +1,458 @@
+{
+  "id": "pricepilot-alerts",
+  "name": "PricePilot: competitor price alert",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "id": "54d673e5-6ec1-5227-86f6-d7ace8226137",
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -80
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "31888244-c255-5083-9ba1-f6e5e59d5cec",
+      "name": "Run now",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pricepilot-alerts-api_url",
+              "name": "api_url",
+              "value": "http://api:8000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "653ecb20-5a84-5109-ae87-2492e940da11",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Competitor price alert\nLoads the latest feed, flags large moves and estimates their weekly revenue effect.\n\nAlerts are stored once per product, competitor and date, so repeated runs do not duplicate them.",
+        "width": 420,
+        "height": 220
+      },
+      "id": "4d813ffb-bfbb-5caa-b3a5-ce605f379548",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'running', details: {} }) }}"
+      },
+      "id": "d25e8740-bc52-53fe-b0c0-0bf85946f5c5",
+      "name": "Log start",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/competitor-refresh",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "d8185b81-1d68-5df7-a48c-f019c7fb7fca",
+      "name": "Load competitor prices",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/competitor-alerts",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "7444852f-3616-548f-ac91-0523b995b9de",
+      "name": "Detect large moves",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d60f9a84-50e9-5939-b20c-7c479837d5c9",
+              "leftValue": "={{ $json.needs_review }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c93ebb8f-5416-5ff4-b640-4e4f930b3210",
+      "name": "Anything to review",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/competitor-alerts?limit=10",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "7648d1ac-3ee6-50d4-b762-dc7a1637f11f",
+      "name": "Get top alerts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "jsCode": "// Feed text is untrusted: keep printable characters only and cap the length.\nconst clean = (value) => String(value).replace(/[^\\w .,&()-]/g, '').slice(0, 80);\nconst summary = $('Detect large moves').first().json;\nconst lines = $input.first().json.items.map((a) => {\n  const change = (100 * a.change_pct).toFixed(1);\n  return `${clean(a.sku)} ${clean(a.product_name)}: ${clean(a.competitor_name)} moved ${change}% to $${a.new_price}`;\n});\nconst message = [`${summary.needs_review} competitor price moves need review.`, ...lines].join('\\n');\nreturn [{ json: { message, needs_review: summary.needs_review } }];"
+      },
+      "id": "c9dd228c-60a6-5b0f-99e2-cd959518fae4",
+      "name": "Write message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#pricing"
+        },
+        "text": "={{ $('Write message').first().json.message }}",
+        "otherOptions": {}
+      },
+      "id": "b878b220-7c7b-564e-a842-6f92b9a0f883",
+      "name": "Post to Slack (off)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1760,
+        -100
+      ],
+      "disabled": true,
+      "credentials": {
+        "slackApi": {
+          "id": "slack-placeholder",
+          "name": "Slack (add yours)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "pricepilot@example.com",
+        "toEmail": "pricing-team@example.com",
+        "subject": "Competitor price alert",
+        "emailFormat": "text",
+        "text": "={{ $('Write message').first().json.message }}",
+        "options": {}
+      },
+      "id": "4fb8e2f3-c749-5bf5-b8ed-a6eebbce328e",
+      "name": "Send email (off)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1980,
+        -100
+      ],
+      "disabled": true,
+      "credentials": {
+        "smtp": {
+          "id": "smtp-placeholder",
+          "name": "SMTP (add yours)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'success', details: { alerts: $('Detect large moves').first().json.alerts, needs_review: $('Detect large moves').first().json.needs_review } }) }}"
+      },
+      "id": "b66af4b7-cb28-5be9-853a-74c44a998e1d",
+      "name": "Log success",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2200,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run now": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Slack (off)": {
+      "main": [
+        [
+          {
+            "node": "Send email (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Log start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log start": {
+      "main": [
+        [
+          {
+            "node": "Load competitor prices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load competitor prices": {
+      "main": [
+        [
+          {
+            "node": "Detect large moves",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detect large moves": {
+      "main": [
+        [
+          {
+            "node": "Anything to review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Anything to review": {
+      "main": [
+        [
+          {
+            "node": "Get top alerts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get top alerts": {
+      "main": [
+        [
+          {
+            "node": "Write message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write message": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email (off)": {
+      "main": [
+        [
+          {
+            "node": "Log success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "timezone": "America/New_York",
+    "errorWorkflow": "pricepilot-errors"
+  },
+  "pinData": {},
+  "tags": []
+}

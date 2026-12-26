@@ -20,7 +20,11 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_prefix="PRICEPILOT_", env_file=PROJECT_ROOT / ".env", extra="ignore"
+        env_prefix="PRICEPILOT_",
+        env_file=PROJECT_ROOT / ".env",
+        extra="ignore",
+        # A blank variable means "not set". Otherwise a blank API key would count as a key.
+        env_ignore_empty=True,
     )
 
     scale: Literal["demo", "full"] = "demo"

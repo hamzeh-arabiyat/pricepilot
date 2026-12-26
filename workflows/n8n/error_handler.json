@@ -1,0 +1,192 @@
+{
+  "id": "pricepilot-errors",
+  "name": "PricePilot: error handler",
+  "active": false,
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0b33419d-0574-587b-bc33-71b7481d5395",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "pricepilot-errors-api_url",
+              "name": "api_url",
+              "value": "http://api:8000",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3d043627-7869-54c1-a9c6-ac514a698762",
+      "name": "Settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Error handler\nThe other workflows call this when they fail. It marks the run as failed, which shows on the dashboard's governance page.",
+        "width": 420,
+        "height": 180
+      },
+      "id": "9f4614ff-a325-5a98-a677-f6a2e8728f30",
+      "name": "Read me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Settings').first().json.api_url }}/workflows/log",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $('On workflow error').first().json.workflow.name, execution_key: $('On workflow error').first().json.workflow.id + '-' + ($('On workflow error').first().json.execution?.id ?? 'trigger'), status: 'failed', details: { failed_node: $('On workflow error').first().json.execution?.lastNodeExecuted ?? null, message: String($('On workflow error').first().json.execution?.error?.message ?? 'Unknown').slice(0, 300) } }) }}"
+      },
+      "id": "88a36c5a-1c6e-50bd-a33f-b6cbe7b34f92",
+      "name": "Log failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "pricepilot-api-key",
+          "name": "PricePilot API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#pricing"
+        },
+        "text": "={{ $('On workflow error').first().json.workflow.name }} failed at {{ $('On workflow error').first().json.execution?.lastNodeExecuted }}",
+        "otherOptions": {}
+      },
+      "id": "03bd9bdd-09b7-569c-9b65-f898edeb437c",
+      "name": "Post to Slack (off)",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "disabled": true,
+      "credentials": {
+        "slackApi": {
+          "id": "slack-placeholder",
+          "name": "Slack (add yours)"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "pricepilot@example.com",
+        "toEmail": "pricing-team@example.com",
+        "subject": "PricePilot workflow failed",
+        "emailFormat": "text",
+        "text": "={{ $('On workflow error').first().json.workflow.name }} failed at {{ $('On workflow error').first().json.execution?.lastNodeExecuted }}",
+        "options": {}
+      },
+      "id": "b0dd9d33-b038-558a-b1da-fe7cab112974",
+      "name": "Send email (off)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        880,
+        0
+      ],
+      "disabled": true,
+      "credentials": {
+        "smtp": {
+          "id": "smtp-placeholder",
+          "name": "SMTP (add yours)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Post to Slack (off)": {
+      "main": [
+        [
+          {
+            "node": "Send email (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Log failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log failure": {
+      "main": [
+        [
+          {
+            "node": "Post to Slack (off)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "timezone": "America/New_York"
+  },
+  "pinData": {},
+  "tags": []
+}

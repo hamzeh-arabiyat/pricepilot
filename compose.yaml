@@ -1,0 +1,79 @@
+# docker compose up --build                       database, demo data, API and dashboard
+# docker compose --profile automation up --build  the same, plus n8n
+name: pricepilot
+
+x-app: &app
+  build: .
+  image: pricepilot:local
+  environment: &app-env
+    PRICEPILOT_STORE: postgres
+    PRICEPILOT_DATABASE_URL: postgresql://pricepilot:${POSTGRES_PASSWORD:-local-only}@db:5432/pricepilot
+    PRICEPILOT_SCALE: ${PRICEPILOT_SCALE:-demo}
+    PRICEPILOT_API_KEY: ${PRICEPILOT_API_KEY:-}
+    PRICEPILOT_AI_ENABLED: ${PRICEPILOT_AI_ENABLED:-false}
+    PRICEPILOT_AI_DAILY_BUDGET_USD: ${PRICEPILOT_AI_DAILY_BUDGET_USD:-1.00}
+    ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  volumes:
+    - app-data:/app/data
+    - app-artifacts:/app/artifacts
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pricepilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only} # the port is not published
+      POSTGRES_DB: pricepilot
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pricepilot -d pricepilot"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  setup:
+    <<: *app
+    command: pricepilot demo # does nothing if the data already exists
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *app
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  dashboard:
+    <<: *app
+    command: >
+      streamlit run dashboard/app.py
+      --server.address=0.0.0.0 --server.port=8501 --server.headless=true
+    ports: ["127.0.0.1:8501:8501"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:1.123.112
+    profiles: [automation]
+    environment:
+      GENERIC_TIMEZONE: America/New_York
+      N8N_DIAGNOSTICS_ENABLED: "false"
+    ports: ["127.0.0.1:5678:5678"]
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./workflows/n8n:/workflows:ro
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  app-data:
+  app-artifacts:
+  n8n-data:
