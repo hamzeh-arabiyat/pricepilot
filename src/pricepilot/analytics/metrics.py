@@ -11,17 +11,26 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "revenue": "Invoiced sales after promotional and customer discounts.",
     "gross_profit": "Revenue minus landed product cost.",
     "gross_margin_pct": "Gross profit / revenue.",
-    "contribution": "Revenue minus product cost and variable cost (freight, picking and packing).",
+    "contribution": "Revenue minus product cost, freight and handling, payment fees and the cost "
+    "of returns.",
     "contribution_margin_pct": "Contribution / revenue.",
     "avg_selling_price": "Revenue / units sold.",
     "avg_order_value": "Revenue / number of orders.",
     "price_realization": "Revenue / revenue at list price. The gap is what discounts give away.",
     "stockout_rate": "Share of product-region weeks that ended with no stock on hand.",
-    "price_index": "Our list price / average competitor price x 100. Above 100 means we cost more.",
+    "list_price_index": "Our regular price / average competitor price x 100. Above 100 means we "
+    "cost more.",
+    "net_price_index": "Our price after promotions / average competitor price x 100.",
     "inventory_turnover": "Annualized cost of goods sold / average inventory at cost.",
     "weeks_of_supply": "Units on hand / average weekly units over the last 13 weeks.",
     "elasticity": "Percent change in units for a 1% price increase, other things equal.",
 }
+
+# Shown wherever a projected gain is. A test compares it with docs/results/markets/holdout_v4.
+EVIDENCE_NOTE = (
+    "In six unfamiliar test markets the engine beat the present managers in only one, and about 6% "
+    "of its first projected gain appeared. Treat projected gains as ideas to test."
+)
 
 ADDITIVE = ("revenue", "gross_profit", "contribution", "units", "orders")
 RATIOS = (
@@ -98,4 +107,26 @@ def recommendation_totals(
         "profit_impact": float(proposed["profit_impact"].sum()),
         "revenue_impact": float(proposed["revenue_impact"].sum()),
         "units_change_pct": float(units_change / units) if units else 0.0,
+    }
+
+
+def approval_totals(recommendations: pd.DataFrame) -> dict[str, float | int]:
+    """Combined effect of the prices approved so far.
+
+    The engine balances the volume lost to increases against cuts across the whole batch, so a
+    reviewer who approves only the increases can lose more volume than the policy allows. Volume
+    is valued at today's prices, as the policy does.
+    """
+    approved = recommendations[recommendations["status"] == "approved"]
+    ratio = approved["approved_price"] / approved["current_price"]
+    units = approved["current_demand"] * ratio ** approved["elasticity"]
+    as_proposed = approved["approved_price"] == approved["recommended_price"]
+    units = units.where(~as_proposed, approved["projected_demand"])
+    before = (recommendations["current_demand"] * recommendations["current_price"]).sum()
+    change = ((units - approved["current_demand"]) * approved["current_price"]).sum()
+    return {
+        "approved": len(approved),
+        "profit_impact": float(approved.loc[as_proposed, "profit_impact"].sum()),
+        "changed_by_reviewer": int((~as_proposed).sum()),
+        "volume_change_pct": float(change / before) if before else 0.0,
     }

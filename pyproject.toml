@@ -63,7 +63,7 @@ packages = ["src/pricepilot"]
 line-length = 100
 target-version = "py312"
 src = ["src", "api", "dashboard", "tests", "scripts"]
-extend-exclude = ["notebooks"]
+extend-exclude = ["notebooks", "evaluation/markets"]  # test markets stay byte for byte as written
 
 [tool.ruff.lint.per-file-ignores]
 "migrations/versions/*" = ["E501"]

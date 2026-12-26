@@ -1,0 +1,39 @@
+{
+  "worlds_sha256": "b040de430fd47046ee58826b608ef58781bc942b34361380b0808b196d0fb627",
+  "policy_sha256": "acf2a13dc06193378b1665deec152f0f4ee7f462fbb0873c0e61d0364cfbf7a0",
+  "code": "frozen-v4",
+  "market_seeds": [
+    11,
+    12,
+    13
+  ],
+  "luck_seeds": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "repricing_cost": 5.0,
+  "policy": {
+    "objective": "profit",
+    "horizon_weeks": 4,
+    "min_contribution_margin": 0.08,
+    "max_increase": 0.1,
+    "max_decrease": 0.1,
+    "max_premium_to_competitors": 0.2,
+    "max_discount_to_competitors": 0.25,
+    "price_support_margin": 0.05,
+    "round_to_price_points": true,
+    "min_probability_of_gain": 0.7,
+    "min_probability_for_cuts": 0.85,
+    "min_gain_pct": 0.005,
+    "min_gain_dollars": 10.0,
+    "repricing_cost": 5.0,
+    "pass_through_trigger": 0.03,
+    "risk_aversion": 0.25,
+    "profit_tolerance": 0.05,
+    "max_price_changes": null,
+    "min_portfolio_volume": 0.97
+  }
+}

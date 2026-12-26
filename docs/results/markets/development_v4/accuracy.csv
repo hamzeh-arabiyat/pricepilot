@@ -1,0 +1,16 @@
+world,name,market,true_mean,estimated_mean,shared_std_error,mean_absolute_error,rank_correlation,interval_coverage,low_reliability,forecaster,forecast_error_4w,naive_error_4w
+1,substitution,11,-3.896,-3.9016,0.2706,0.7104,0.5199,0.8567,0.48,Poisson regression,0.2921,0.4142
+1,substitution,12,-3.8567,-3.548,0.4619,0.7371,0.5403,0.8267,0.4967,Poisson regression,0.2794,0.417
+1,substitution,13,-3.8832,-3.4144,0.5245,0.7884,0.4625,0.8833,0.2067,Poisson regression,0.2659,0.3964
+2,segments,11,-2.7226,-1.973,0.1905,0.8658,0.4778,0.66,0.81,Poisson regression,0.286,0.3758
+2,segments,12,-2.8521,-1.643,0.248,1.2864,0.3885,0.6033,0.8067,Poisson regression,0.3145,0.4187
+2,segments,13,-2.8695,-1.8051,0.323,1.1443,0.4053,0.6833,0.8233,Poisson regression,0.276,0.3842
+3,cost shock,11,-2.9208,-2.2045,0.376,0.8691,0.4119,0.76,0.6367,Poisson regression,0.3198,0.4138
+3,cost shock,12,-2.9623,-3.0117,0.2411,0.6669,0.4827,0.8667,0.59,Poisson regression,0.2978,0.3666
+3,cost shock,13,-2.8051,-2.1489,0.3356,0.9038,0.337,0.7167,0.6267,Poisson regression,0.3009,0.3819
+4,sparse and messy,11,-2.5869,-2.4434,1.0726,0.8847,0.1122,0.8733,0.8733,Poisson regression,0.4906,0.5949
+4,sparse and messy,12,-2.8455,-2.6048,1.2404,0.9717,0.0171,0.92,0.8267,Poisson regression,0.5318,0.6366
+4,sparse and messy,13,-2.8375,-2.1148,1.3809,1.0537,-0.0105,0.83,0.95,Poisson regression,0.511,0.6496
+5,ordinary,11,-3.1492,-2.771,0.4785,0.738,0.3461,0.8933,0.76,Poisson regression,0.2621,0.3485
+5,ordinary,12,-3.0163,-2.2834,0.4224,0.8826,0.315,0.85,0.8933,Poisson regression,0.2362,0.3178
+5,ordinary,13,-2.9644,-2.6436,0.4226,0.6387,0.3147,0.9133,0.8033,Poisson regression,0.2473,0.3383
