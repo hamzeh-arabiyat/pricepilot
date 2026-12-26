@@ -32,7 +32,7 @@ def data_quality(engine: EngineDep) -> dict:
 
 @router.post("/forecast-refresh")
 def forecast_refresh(engine: EngineDep, settings: SettingsDep) -> dict:
-    """Re-score the next four weeks with the saved model."""
+    """Re-score the next four weeks with the saved model. ``health.retrain`` flags drift."""
     try:
         return refresh_forecasts(engine, settings.models_dir)
     except FileNotFoundError as exc:

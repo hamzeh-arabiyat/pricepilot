@@ -15,6 +15,7 @@ from pricepilot.database.models import ModelRun
 from pricepilot.econometrics.bootstrap import DRAWS, supplier_bootstrap
 from pricepilot.econometrics.elasticity import ElasticityResults, estimate_elasticities
 from pricepilot.econometrics.panel import load_panel
+from pricepilot.forecasting.health import recent_accuracy
 from pricepilot.forecasting.training import (
     ForecastResults,
     forecast_next_weeks,
@@ -150,15 +151,21 @@ def train_models(
     return {"elasticity_run_id": elasticity_run, "forecast_run_id": forecast_run}
 
 
-def refresh_forecasts(engine: Engine, models_dir: Path) -> dict[str, int]:
-    """Re-score the next four weeks with the saved model, without retraining."""
+def refresh_forecasts(engine: Engine, models_dir: Path) -> dict[str, object]:
+    """Re-score the next four weeks with the saved model, and check that it still fits."""
     panel = load_panel(engine)
-    future = forecast_next_weeks(load_model(models_dir), panel)
+    model = load_model(models_dir)
+    future = forecast_next_weeks(model, panel)
     with engine.begin() as connection:
-        run_id = connection.exec_driver_sql(
-            "SELECT MAX(model_run_id) FROM model_runs WHERE model_type = 'forecast'"
-        ).scalar_one()
+        run_id, metrics = connection.exec_driver_sql(
+            "SELECT model_run_id, metrics FROM model_runs WHERE model_type = 'forecast' "
+            "ORDER BY model_run_id DESC LIMIT 1"
+        ).one()
         rows = upsert(
             connection, "demand_forecasts", _forecast_rows(future).assign(model_run_id=run_id)
         )
-    return {"forecast_run_id": run_id, "rows": rows}
+    chosen = next(m for m in metrics["comparison"] if m["selected"])
+    health = recent_accuracy(model, panel, chosen["test_wape_4w"])
+    if health["retrain"]:
+        logger.warning("forecast needs retraining", extra={"reasons": health["reasons"]})
+    return {"forecast_run_id": run_id, "rows": rows, "health": health}

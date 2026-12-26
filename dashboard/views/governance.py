@@ -8,6 +8,7 @@ import streamlit as st
 
 from dashboard import components as ui
 from dashboard.theme import BLUE, CONTEXT, TEAL
+from pricepilot.forecasting.health import accuracy_by, interval_coverage
 
 TIMESTAMP = "YYYY-MM-DD HH:mm"
 FEATURE_LABELS = {
@@ -102,6 +103,38 @@ def _forecasts(simulation: dict | None) -> None:
     )
     ui.show(figure, "importance", "Permutation importance of forecast features", 300)
     st.caption("Increase in weighted error when a feature is shuffled. Not a causal effect.")
+
+
+def _where_it_fails() -> None:
+    """Accuracy by product group. An average hides the products a forecast cannot help with."""
+    holdout, products = ui.load("forecast_holdout"), ui.load("product_snapshot")
+    if holdout.empty:
+        return
+    st.subheader("Where the forecast is weak")
+    number = st.column_config.NumberColumn
+    shared = {
+        "products": number("Products"),
+        "units": number("Units sold", format="localized"),
+        "wape_4w": number("Error", format="percent", help="Weighted, four-week totals"),
+        "bias": number("Bias", format="percent", help="Above zero: forecasts were too high"),
+    }
+    volume, category = st.columns(2)
+    volume.dataframe(
+        accuracy_by(holdout, products, "volume"),
+        hide_index=True,
+        column_config={"volume": "Forecast for four weeks", **shared},
+    )
+    category.dataframe(
+        accuracy_by(holdout, products, "category_name"),
+        hide_index=True,
+        column_config={"category_name": "Category", **shared},
+    )
+    coverage = interval_coverage(holdout)["coverage"]
+    st.caption(
+        f"Unseen weeks. The 90% demand range used for pricing held {coverage['90%']:.0%} of "
+        f"four-week totals and the 80% range held {coverage['80%']:.0%}, each checked on products "
+        "that did not set the range."
+    )
 
 
 def _truth(simulation: dict | None) -> None:
@@ -211,6 +244,7 @@ def render() -> None:
     )
     simulation = ui.latest_metrics("simulation")
     _forecasts(simulation)
+    _where_it_fails()
     _truth(simulation)
     _controls()
     _quality()

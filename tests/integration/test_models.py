@@ -15,6 +15,7 @@ from pricepilot.forecasting.features import (
     as_forecast,
     build_features,
 )
+from pricepilot.forecasting.health import recent_accuracy
 from pricepilot.forecasting.training import (
     TEST_WEEKS,
     forecast_metrics,
@@ -22,7 +23,7 @@ from pricepilot.forecasting.training import (
     load_model,
     select_model,
 )
-from pricepilot.services.store import latest_run
+from pricepilot.services.store import PostgresStore, latest_run
 from pricepilot.services.training import refresh_forecasts
 from pricepilot.simulation.backtest import (
     SCENARIOS,
@@ -213,3 +214,19 @@ def test_cycle_models_only_see_the_past(backtest, panel, market) -> None:
     )
     np.testing.assert_allclose(again.elasticity, first.elasticity)
     np.testing.assert_allclose(again.base_units, first.base_units)
+
+
+def test_drift_alarm_rings_when_demand_changes(trained, panel, models_dir) -> None:
+    """Quiet on the data the model knows, loud after demand halves in the latest four weeks."""
+    model = load_model(models_dir)
+    comparison = pd.DataFrame(
+        latest_run(PostgresStore(trained), "forecast")["metrics"]["comparison"]
+    )
+    chosen = comparison.set_index("selected").loc[True, "test_wape_4w"]
+    assert not recent_accuracy(model, panel, chosen)["retrain"]
+    changed = panel.copy()
+    late = changed["week_start"] > changed["week_start"].max() - pd.Timedelta(weeks=4)
+    changed.loc[late, "units"] = changed.loc[late, "units"] // 2
+    health = recent_accuracy(model, changed, chosen)
+    assert health["retrain"]
+    assert health["bias"] > 0.10
