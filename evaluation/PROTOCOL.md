@@ -48,3 +48,4 @@ The file itself is published after the single run, so anyone can check the finge
 - Both sets were written by AI agents that worked separately from the development of the engine and saw only the interface.
 - The success rule counts $5 for each price change. That cost decides the single success, so the [evaluation](../docs/model_evaluation.md#4-unfamiliar-markets) also shows every result without it. The rule itself was not changed.
 - "Projected against realised gain" compares two amounts after the cost of price changes. The column `realised_first_gain` in the result files is before that cost. The evaluation subtracts it.
+- The folder `holdout_with_truth` is a diagnosis made after the sealed run. It repeats all runs and adds one contestant that knows the true elasticities. It supports no claim about what the product achieves, and nothing in the engine was changed because of it.

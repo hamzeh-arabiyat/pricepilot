@@ -64,3 +64,5 @@ Old prices are in the approval export, so going back means loading one file.
 ## Why insist on a randomized test
 
 In the sealed test markets, PricePilot projected a gain of $3,260 in its first round and lost $222. A before-and-after comparison would have hidden that, because season, costs and competitors move at the same time. A coin flip removes those explanations.
+
+It also fixes the weakest part of the tool. Given the true price sensitivities, the same engine met the success rule in four of the six sealed markets instead of one ([diagnosis](model_evaluation.md#why-it-failed)). Random price changes are the most reliable way to measure those sensitivities.

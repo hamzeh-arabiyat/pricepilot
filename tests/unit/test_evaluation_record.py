@@ -70,3 +70,19 @@ def test_the_policy_is_the_one_that_was_tested() -> None:
 
     tested = json.loads((RESULTS / "settings.json").read_text())["policy"]
     assert PricingPolicy().model_dump(mode="json") == pytest.approx(tested)
+
+
+def test_the_repeat_with_the_present_engine_equals_the_published_run() -> None:
+    """The diagnostic run used engine version 5. Its other contestants must match version 4."""
+    keys = ["world", "market", "luck", "contestant"]
+    informed = "PricePilot with true elasticities"
+    first = pd.read_csv(RESULTS / "runs.csv").set_index(keys).sort_index()
+    repeat = pd.read_csv(RESULTS.parent / "holdout_with_truth" / "runs.csv")
+    again = repeat[repeat["contestant"] != informed].set_index(keys).sort_index()
+    pd.testing.assert_frame_equal(first, again, check_exact=True)
+
+    summary = pd.read_csv(RESULTS.parent / "holdout_with_truth" / "summary.csv")
+    known = summary[summary["contestant"] == informed]
+    success = (known["net_contribution_change"] > 0) & (known["share_of_runs_better"] >= 0.8)
+    assert success.sum() == 4
+    assert known["net_contribution_change"].mean() == pytest.approx(0.015, abs=0.0005)

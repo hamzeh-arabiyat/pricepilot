@@ -4,7 +4,7 @@ Read this before quoting any result.
 
 ## The most important one
 
-**The pricing gain did not hold up in unfamiliar markets.** In the project's own simulator PricePilot earns more than existing pricing. In six sealed markets, written by a separate AI agent that never saw the engine, it beat the present managers in one, and there only by making fewer price changes. None of the gain it projected in its first round appeared, and changing no price at all did as well on average. The five losses were small, between -0.1% and -0.9%. See [the full table](model_evaluation.md#4-unfamiliar-markets). Treat projected gains as ideas to test, not as money.
+**The pricing gain did not hold up in unfamiliar markets.** In the project's own simulator PricePilot earns more than existing pricing. In six sealed markets, written by a separate AI agent that never saw the engine, it beat the present managers in one, and there only by making fewer price changes. None of the gain it projected in its first round appeared, and changing no price at all did as well on average. The five losses were small, between -0.1% and -0.9%. See [the full table](model_evaluation.md#4-unfamiliar-markets). Treat projected gains as ideas to test, not as money. The cause is weak estimates of price sensitivity: with the true values the same engine succeeds in four of the six ([diagnosis](model_evaluation.md#why-it-failed)).
 
 ## The data
 

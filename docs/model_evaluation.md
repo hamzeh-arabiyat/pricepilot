@@ -139,7 +139,7 @@ The earlier version failed here, and that led to most changes in the pricing log
 
 ### Sealed markets: run once, after freezing
 
-The fingerprint of the file was published before the run, and the engine was tagged `frozen-v4`. The markets were opened only afterwards.
+The fingerprint of the file was published before the run, and the engine was tagged `frozen-v4` first.
 
 | Market | PricePilot | Without the cost of changes | Runs better | Worst run | Units | Cost-plus | Fixed prices | Success |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
@@ -156,7 +156,8 @@ The fingerprint of the file was published before the run, and the engine was tag
 - Judged on prices alone, it met the rule in none of the six.
 - **Doing nothing was at least as good.** A frozen price list beat PricePilot in three markets, was nearly equal in two and clearly worse in one. On average it earned +0.3% more than the managers, PricePilot +0.2%.
 - **None of the first projected gain appeared.** In its first round it projected $3,260 of extra contribution over the six markets. Measured the same way, after the cost of the changes, it lost $222. Before that cost it gained $199.
-- It could not tell products apart well enough (second table below).
+- The cause is the measurement of price sensitivity, not the pricing logic ([test below](#why-it-failed)).
+- Over the six markets the average change is +0.2%, with a 95% interval from -1.2% to +1.6%. The test cannot tell it from zero.
 - The damage is small. Its limits and evidence tests keep it from changing much when it knows little.
 - After all costs it did better than cost-plus in four of the six, in one of them by almost nothing.
 - The managers in these markets already price sensibly. There is less to gain than in the project's own simulator, where the old rule leaves prices too low.
@@ -172,7 +173,9 @@ The other measures that the protocol asks for:
 | Competing variants, new products, changing taste | 47 | 258 | -0.4% | $1,147 | -$278 | -0.6%, -0.1%, -1.9% |
 | Slow-moving specialist parts | 9 | 805 | +0.4% | $12 | -$8 | +2.6%, +3.2%, +2.7% |
 
-How well it estimated price sensitivity there, compared with a rank correlation of about 0.8 in the project's own simulator:
+### Why it failed
+
+How well the engine estimated price sensitivity there, compared with a rank correlation of about 0.8 in the project's own simulator:
 
 | Market | True average | Estimated average | Rank correlation | Average error of a product | 95% intervals that hold the truth | Low reliability |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -184,11 +187,27 @@ How well it estimated price sensitivity there, compared with a rank correlation 
 | Slow-moving specialist parts | -2.45 | -2.73 | 0.35 | 0.77 | 95% | 73% |
 | **Average** | -2.75 | -2.85 | **0.27** | 0.84 | 89% | 63% |
 
-A rank correlation of 0.27 means the engine knew little about which products are more price sensitive than others. That is the likeliest reason why its price changes did not pay.
+A rank correlation of 0.27 means the engine knew little about which products are more price sensitive than others. To see whether that explains the result, the same runs were repeated with the **true** sensitivities given to the engine and marked as certain. Everything else, forecasts included, stayed the same. This is a diagnosis made after the sealed test, not a result a company could get.
 
-**How far to trust this test.** The 15 runs of a market are three catalogues with five sequences of luck each, so they are not 15 independent tests. The last column above shows the catalogues apart. The true averages lie between -2.4 and -3.1, close to the engine's starting assumption of -2.62, so the average level was not a hard test. GitHub's [own log](https://github.com/hamzeh-arabiyat/pricepilot/actions/runs/51959285539) shows that the fingerprint was public at 14:11 UTC on 26 December 2026. The time of the run, 40 minutes later, comes from the author's own computer and cannot be proved.
+| Market | PricePilot | Runs better | With true sensitivities | Runs better |
+| --- | ---: | ---: | ---: | ---: |
+| Settled local trade | -0.3% | 7% | 0.0% | 53% |
+| Garage accounts and walk-in customers | -0.3% | 40% | +1.0% | 100% |
+| Online price comparison | -0.2% | 40% | +2.1% | 100% |
+| Supply disruption and inflation | -0.1% | 33% | +0.4% | 73% |
+| Competing variants, new products, changing taste | -0.9% | 13% | +2.1% | 100% |
+| Slow-moving specialist parts | +2.8% | 100% | +3.2% | 100% |
+| **Average** | **+0.2%** | | **+1.5%** | |
 
-The sealed markets are now public and retired. No setting was changed after the run, and any future claim needs a new sealed set. Full results: [docs/results/markets](results/markets).
+With true sensitivities the engine meets the success rule in four markets instead of one, and 53% of its first projected gain appears instead of none. So the pricing logic carries over to unfamiliar markets, and the estimates do not. Better optimization alone would not repair that. Better evidence on price sensitivity would, and the surest source is a [randomized price test](pilot_plan.md).
+
+The repeat also ran every published contestant again with the present engine (version 5). All 360 runs came out identical to the published ones. Version 5 only adds suggestions and explanations for the person who reviews a price.
+
+### How far to trust this test
+
+The 15 runs of a market are three catalogues with five sequences of luck each, so they are not 15 independent tests. The last column of the table of other measures shows the catalogues apart. The true averages lie between -2.4 and -3.1, close to the engine's starting assumption of -2.62, so the average level was not a hard test. GitHub's [own log](https://github.com/hamzeh-arabiyat/pricepilot/actions/runs/51959285539) shows that the fingerprint was public at 14:11 UTC on 26 December 2026. The time of the run, 40 minutes later, comes from the author's own computer and cannot be proved.
+
+The sealed markets are now public and retired. No setting was changed after the run, and any future claim needs a new sealed set. Full results: [docs/results/markets](results/markets). Repeat both runs with `uv run --no-sync python -m evaluation.run_markets evaluation/markets/holdout.py --set holdout --label repeat --informed`.
 
 ## How to read these numbers
 

@@ -1,0 +1,25 @@
+world,name,contestant,net_contribution_change,worst_run,share_of_runs_better,units_change,later_contribution_change,price_changes,managers_price_changes,projected_first_gain,realised_first_gain
+1,Settled local trade,Cost-plus,-0.00157,-0.00407,0.13333,0.00299,0.00021,446.2,153.13333,0.0,98.36273
+1,Settled local trade,Fixed prices,-0.00145,-0.00546,0.06667,0.01873,-0.00092,0.0,153.13333,0.0,0.0
+1,Settled local trade,PricePilot,-0.00279,-0.00813,0.06667,0.01947,-0.00038,33.66667,153.13333,400.97569,-10.59313
+1,Settled local trade,PricePilot with true elasticities,-2e-05,-0.00264,0.53333,0.00737,1e-05,26.46667,153.13333,157.99664,8.88843
+2,Garage accounts and walk-in customers,Cost-plus,-0.00274,-0.01111,0.26667,0.01027,0.00242,519.93333,263.4,0.0,-301.8749
+2,Garage accounts and walk-in customers,Fixed prices,-0.00275,-0.00812,0.13333,0.0135,-0.00137,0.0,263.4,0.0,0.0
+2,Garage accounts and walk-in customers,PricePilot,-0.00256,-0.01372,0.4,0.01794,0.00129,53.66667,263.4,441.34011,22.5092
+2,Garage accounts and walk-in customers,PricePilot with true elasticities,0.01035,0.00123,1.0,-0.017,-0.00903,148.53333,263.4,1386.97591,1517.36063
+3,Online price comparison,Cost-plus,-0.00393,-0.01589,0.33333,0.00685,-0.00273,518.26667,398.33333,0.0,-28.93503
+3,Online price comparison,Fixed prices,-0.0064,-0.01983,0.13333,0.01388,-0.00562,0.0,398.33333,0.0,0.0
+3,Online price comparison,PricePilot,-0.00173,-0.01231,0.4,0.00091,-0.00352,57.8,398.33333,500.44711,348.08677
+3,Online price comparison,PricePilot with true elasticities,0.02078,0.00797,1.0,0.00184,0.00572,348.4,398.33333,3797.30166,2128.08773
+4,Supply disruption and inflation,Cost-plus,-0.00871,-0.01937,0.13333,0.04859,-0.00096,1080.26667,298.13333,0.0,240.72413
+4,Supply disruption and inflation,Fixed prices,0.00117,-0.00502,0.6,-0.01096,-0.00767,0.0,298.13333,0.0,0.0
+4,Supply disruption and inflation,PricePilot,-0.00116,-0.01205,0.33333,0.04394,-0.00664,182.2,298.13333,758.29461,56.38813
+4,Supply disruption and inflation,PricePilot with true elasticities,0.00421,-0.00464,0.73333,0.12103,-0.00531,208.13333,298.13333,3601.48284,1645.94703
+5,"Competing variants, new products and changing taste",Cost-plus,-0.00475,-0.01237,0.2,0.01687,-0.00231,518.4,257.8,0.0,-5.4508
+5,"Competing variants, new products and changing taste",Fixed prices,-0.00232,-0.00821,0.33333,0.00827,-0.00311,0.0,257.8,0.0,0.0
+5,"Competing variants, new products and changing taste",PricePilot,-0.00864,-0.0286,0.13333,0.02278,-0.00415,47.13333,257.8,1146.791,-220.76103
+5,"Competing variants, new products and changing taste",PricePilot with true elasticities,0.02064,0.01084,1.0,0.00431,0.00814,114.06667,257.8,1286.98687,1207.551
+6,Slow-moving specialist parts,Cost-plus,0.01026,-0.00646,0.86667,0.02717,0.00465,736.2,804.73333,0.0,253.72897
+6,Slow-moving specialist parts,Fixed prices,0.02807,0.01643,1.0,0.03637,0.00308,0.0,804.73333,0.0,0.0
+6,Slow-moving specialist parts,PricePilot,0.0285,0.01494,1.0,0.03621,0.00359,9.2,804.73333,11.97307,3.09907
+6,Slow-moving specialist parts,PricePilot with true elasticities,0.03194,0.01519,1.0,0.04234,0.00513,17.0,804.73333,57.70723,20.07353

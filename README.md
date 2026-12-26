@@ -50,7 +50,9 @@ Of the +2.1%, 0.4 points come from making fewer price changes, at $5 each. Acros
 | Competing variants, new products, changing taste | -0.9% | 13% | -0.5% | -0.2% |
 | Slow-moving specialist parts | **+2.8%** | 100% | +1.0% | +2.8% |
 
-It met the success rule set beforehand in one market of six. Even there the gain came from making 9 price changes instead of 805, not from better prices. Changing nothing was as good overall, and **none** of the gain it first projected appeared. The losses were small, because it changes few prices. This is why the [pilot plan](docs/pilot_plan.md) allows shadow mode only.
+It met the success rule set beforehand in one market of six. Even there the gain came from making 9 price changes instead of 805, not from better prices. Changing nothing was as good overall, and **none** of the gain it first projected appeared. The losses were small, because it changes few prices.
+
+**Why?** The runs were repeated with the true price sensitivities given to the engine. It then met the rule in four markets of six and earned +1.5% on average instead of +0.2%. The pricing logic carries over. Measuring price sensitivity from past sales is the weak point, and a [randomized price test](docs/pilot_plan.md) is the remedy. This is why the [pilot plan](docs/pilot_plan.md) allows shadow mode only.
 
 **3. The parts were tested separately.**
 
@@ -194,7 +196,7 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 
 ## Tests
 
-614 automated tests cover 96% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, SQL reports recalculated in pandas, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
+620 automated tests cover 96% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, SQL reports recalculated in pandas, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
 
 ```powershell
 .\scripts\tasks.ps1 test
