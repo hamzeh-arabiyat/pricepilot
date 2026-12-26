@@ -194,7 +194,7 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 
 ## Tests
 
-602 automated tests cover 96% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, SQL reports recalculated in pandas, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
+614 automated tests cover 96% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, SQL reports recalculated in pandas, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
 
 ```powershell
 .\scripts\tasks.ps1 test
