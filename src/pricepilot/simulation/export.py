@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from pricepilot.simulation.market import Market
+from pricepilot.simulation.market import Market, return_rates
 from pricepilot.simulation.parameters import CATEGORIES, COMPETITORS, REGIONS
 from pricepilot.simulation.transactions import make_customers, make_transactions
 
@@ -30,6 +30,22 @@ def _competitor_feed(market: Market, rng: np.random.Generator) -> pd.DataFrame:
             "observed_date": market.weeks[t].date,
             "price": price,
         }
+    )
+
+
+def _returned_goods(market: Market) -> pd.DataFrame:
+    """Units sent back one to three weeks after the sale. Later returns are not known yet."""
+    rng = np.random.default_rng([market.config.seed, 177])
+    sold = market.sales.sum(axis=1).astype(int)
+    back = rng.binomial(sold, return_rates(market)[:, None])
+    first = rng.binomial(back, 0.5)
+    second = rng.binomial(back - first, 0.6)
+    arrived = np.zeros_like(back)
+    for lag, part in ((1, first), (2, second), (3, back - first - second)):
+        arrived[:, lag:] += part[:, :-lag]
+    p, t = np.nonzero(arrived)
+    return pd.DataFrame(
+        {"product_id": p + 1, "week_start": market.weeks[t].date, "quantity": arrived[p, t]}
     )
 
 
@@ -96,6 +112,7 @@ def observable_tables(market: Market) -> dict[str, pd.DataFrame]:
         "inventory_snapshots": inventory,
         "transactions": transactions,
         "transaction_items": items,
+        "returns": _returned_goods(market),
     }
 
 

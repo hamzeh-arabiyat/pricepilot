@@ -22,7 +22,7 @@ class PriceBounds:
 def confidence_label(row, reliability: str) -> str:
     if reliability == "low" or row.probability_of_gain < 0.70:
         return "low"
-    if reliability == "high" and row.probability_of_gain >= 0.85:
+    if reliability == "high" and row.probability_of_gain >= 0.95:
         return "high"
     return "medium"
 
@@ -62,6 +62,13 @@ def _position(gap: float) -> str:
 def rationale(row, policy: PricingPolicy) -> str:
     """One plain-English paragraph assembled only from computed fields."""
     index = _position(row.current_price / row.competitor_avg_price - 1)
+    if row.action == "maintain" and row.binding_constraints:
+        return (
+            f"Hold at ${row.current_price:,.2f}. {index}On its own, ${row.price_without_limit:,.2f}"
+            f" would add about {signed_dollars(row.gain_without_limit)} over "
+            f"{policy.horizon_weeks} weeks, but it is held back to keep total sales volume above "
+            "the limit set for the whole range."
+        )
     if row.action == "maintain":
         return (
             f"Hold at ${row.current_price:,.2f}. {index}No permitted change offers a large "
@@ -77,6 +84,13 @@ def rationale(row, policy: PricingPolicy) -> str:
         f"{signed_dollars(row.profit_impact_high)}), using an "
         f"elasticity of {row.elasticity:.2f}. {index}"
     )
+    margin = f"{row.current_margin_pct:.1%} to {row.projected_margin_pct:.1%}"
+    text += f"Contribution margin moves from {margin}. "
+    if row.basis == "cost pass-through":
+        text = (
+            "Passes the latest supplier increase on, dollar for dollar, because the evidence on "
+            f"demand supports no better price. {text}"
+        )
     if row.binding_constraints:
         text += f"Limited by: {', '.join(row.binding_constraints)}. "
     if row.action != "manual_review" and row.profit_impact < 0:
@@ -84,3 +98,21 @@ def rationale(row, policy: PricingPolicy) -> str:
     if row.review_reasons:
         text = f"Manual review: {'; '.join(row.review_reasons)}. Indicative only: {text}"
     return text.strip()
+
+
+def failure_conditions(row, policy: PricingPolicy) -> str:
+    """What would have to be true for this recommendation to lose money."""
+    if row.price_change_pct == 0:
+        return ""
+    parts = []
+    if row.breakeven_elasticity == row.breakeven_elasticity:  # not NaN
+        raising = row.price_change_pct > 0
+        parts.append(
+            f"Loses money if customers are {'more' if raising else 'less'} price-sensitive than "
+            f"{row.breakeven_elasticity:.1f} (estimate {row.elasticity:.1f})."
+        )
+    if row.price_change_pct > 0:
+        parts.append("Also fails if customers who leave do not come back.")
+    else:
+        parts.append("Also fails if rivals match the cut or the sales come from similar products.")
+    return " ".join(parts)

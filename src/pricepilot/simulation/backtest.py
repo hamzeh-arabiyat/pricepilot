@@ -19,18 +19,21 @@ import pandas as pd
 from scipy import special, stats
 from threadpoolctl import threadpool_limits
 
+from pricepilot.econometrics.bootstrap import supplier_bootstrap
 from pricepilot.econometrics.elasticity import estimate_elasticities
 from pricepilot.forecasting.features import as_forecast, build_features
 from pricepilot.forecasting.models import CANDIDATES
 from pricepilot.forecasting.training import forecast_next_weeks, relative_error_by_volume
 from pricepilot.optimization import PricingPolicy
+from pricepilot.optimization.economics import unit_contribution
 from pricepilot.optimization.inputs import (
     available_supply,
     demand_error_for,
     usual_margin_price,
 )
 from pricepilot.parallel import worker_pool
-from pricepilot.simulation.market import Market, management_price
+from pricepilot.simulation.market import Market, management_price, return_rates
+from pricepilot.simulation.parameters import PAYMENT_FEE_RATE
 from pricepilot.simulation.strategies import EXISTING, PERFECT, STRATEGIES, Decision
 
 logger = logging.getLogger(__name__)
@@ -107,6 +110,8 @@ class Environment:
     history: pd.DataFrame
     price_range: pd.DataFrame
     realization: np.ndarray
+    true_costs: pd.DataFrame  # what each sale really costs, including the hidden return rate
+    shared_error: float  # uncertainty of the average elasticity before the window
     cycles: list[CycleModel] = field(repr=False)
 
     @property
@@ -114,19 +119,19 @@ class Environment:
         return self.market.config.n_weeks - WINDOW
 
 
-def _fit_cycle(panel: pd.DataFrame, market: Market, week: int, model_name: str) -> CycleModel:
+def _fit_cycle(
+    panel: pd.DataFrame, market: Market, week: int, model_name: str, shared_error: float
+) -> CycleModel:
     """Re-estimate everything using only weeks before ``week``."""
     with threadpool_limits(2):  # parallel workers must not each claim every core
-        return _fit_cycle_models(panel, market, week, model_name)
+        return _fit_cycle_models(panel, market, week, model_name, shared_error)
 
 
 def _fit_cycle_models(
-    panel: pd.DataFrame, market: Market, week: int, model_name: str
+    panel: pd.DataFrame, market: Market, week: int, model_name: str, shared_error: float
 ) -> CycleModel:
     known = panel[panel["week_start"] < market.weeks[week]]
-    estimates = estimate_elasticities(known, with_specifications=False).products.set_index(
-        "product_id"
-    )
+    estimates = estimate_elasticities(known, False, shared_error).products.set_index("product_id")
     frame = build_features(known)
     data = frame[frame["trainable"]]
     # Forecast error is measured out of sample on the last eight known weeks.
@@ -159,22 +164,30 @@ def _fit_cycle_models(
 def build_environment(
     panel: pd.DataFrame,
     market: Market,
-    realization: pd.Series,
+    snapshot: pd.DataFrame,
     model_name: str = "Poisson regression",
     workers: int = 1,
 ) -> Environment:
-    """Fit all decision-date models and collect observable history."""
+    """Fit all decision-date models and collect observable history.
+
+    ``snapshot`` supplies the rates a company reads from its own records: price realization,
+    return rate, payment fee and the deepest customer discount.
+    """
+    known_rates = snapshot.set_index("product_id")
     start = market.config.n_weeks - WINDOW
     weeks = [start + CYCLE_WEEKS * k for k in range(CYCLES)]
     slim = panel[panel["week_start"] < market.weeks[weeks[-1]]]
+    before = panel[panel["week_start"] < market.weeks[start]]
+    shared_error = supplier_bootstrap(before, draws=60, workers=workers)["std_error"]
     if workers > 1:
         with worker_pool(min(workers, CYCLES)) as pool:
-            jobs = [pool.submit(_fit_cycle, slim, market, w, model_name) for w in weeks]
+            jobs = [
+                pool.submit(_fit_cycle, slim, market, w, model_name, shared_error) for w in weeks
+            ]
             cycles = [job.result() for job in jobs]
     else:
-        cycles = [_fit_cycle(slim, market, w, model_name) for w in weeks]
+        cycles = [_fit_cycle(slim, market, w, model_name, shared_error) for w in weeks]
 
-    before = panel[panel["week_start"] < market.weeks[start]]
     prices = before.drop_duplicates(["product_id", "week_start"])
     net = prices["list_price"] * (1 - prices["promo_discount_pct"])
     margin = 1 - prices["unit_cost"] / prices["list_price"]
@@ -197,9 +210,15 @@ def build_environment(
             "lead_time_weeks": lead,
         }
     )
+    for column in ("return_rate", "fee_rate", "lowest_realization"):
+        products[column] = products["product_id"].map(known_rates[column])
     history = pd.DataFrame(
         {
             "usual_margin": margin[recent].groupby(prices["product_id"]).median().reindex(ids),
+            "usual_cost": prices.loc[recent]
+            .groupby("product_id")["unit_cost"]
+            .median()
+            .reindex(ids),
             "company_margin": float(margin.median()),
         }
     ).reset_index(drop=True)
@@ -208,9 +227,21 @@ def build_environment(
         products=products,
         history=history,
         price_range=price_range.reset_index(drop=True),
-        realization=realization.reindex(ids).fillna(1.0).to_numpy(),
+        realization=known_rates["price_realization"].reindex(ids).fillna(1.0).to_numpy(),
+        true_costs=products[["variable_cost"]].assign(
+            return_rate=return_rates(market), fee_rate=PAYMENT_FEE_RATE
+        ),
+        shared_error=shared_error,
         cycles=cycles,
     )
+
+
+def _cost_at_last_price(market: Market, start: int) -> np.ndarray:
+    """Unit cost in the week each product's price at ``start`` took effect."""
+    price = market.list_price[:, :start]
+    changed = np.abs(np.diff(price, axis=1, prepend=0.0)) > 1e-6
+    last = start - 1 - np.argmax(changed[:, ::-1], axis=1)
+    return market.unit_cost[np.arange(len(price)), last]
 
 
 def _price_response(
@@ -263,7 +294,7 @@ def simulate_strategy(
     seasonal = np.isin(env.products["category_id"], SEASONAL_CATEGORIES)
     log_shift = np.log(scenario.demand_factor) + scenario.seasonal_boost * seasonal
     previous_cost = market.unit_cost[:, start - 1]
-    variable_cost = env.products["variable_cost"].to_numpy()
+    cost_at_last_price = _cost_at_last_price(market, start)
 
     totals = dict.fromkeys(("revenue", "contribution", "gross_profit", "units"), 0.0)
     price_changes = 0
@@ -284,11 +315,14 @@ def simulate_strategy(
         elif t % CYCLE_WEEKS == 0:
             decision = _decision(
                 env, scenario, policy, seed, t // CYCLE_WEEKS, price, on_hand,
-                pipeline[:, :, t:].sum(axis=2), cost, rival, previous_cost, seen, strategy,
+                pipeline[:, :, t:].sum(axis=2), cost, rival, previous_cost, cost_at_last_price,
+                seen, strategy,
             )  # fmt: skip
             price = STRATEGIES[strategy](decision)
             previous_cost = cost
-        price_changes += int((np.abs(price - before) > 1e-6).sum())
+        changed = np.abs(price - before) > 1e-6
+        price_changes += int(changed.sum())
+        cost_at_last_price = np.where(changed, cost, cost_at_last_price)
         promo = market.promo_discount[:, week]
         net_price = price * (1 - promo)
         log_mean = (
@@ -311,7 +345,10 @@ def simulate_strategy(
         revenue = units * net_price * env.realization
         totals["revenue"] += revenue.sum()
         totals["gross_profit"] += (revenue - units * cost).sum()
-        totals["contribution"] += (revenue - units * (cost + variable_cost)).sum()
+        margin = unit_contribution(
+            env.true_costs.assign(unit_cost=cost), net_price * env.realization
+        )
+        totals["contribution"] += (units * margin).sum() - policy.repricing_cost * changed.sum()
         totals["units"] += units.sum()
         supply += arrivals.sum()
         stockouts += int((demand > sold).sum())
@@ -349,6 +386,7 @@ def _decision(
     cost: np.ndarray,
     rival: np.ndarray,
     previous_cost: np.ndarray,
+    cost_at_last_price: np.ndarray,
     xi: np.ndarray,
     strategy: str,
 ) -> Decision:
@@ -391,6 +429,8 @@ def _decision(
         current_price=price,
         reference_price=market.list_price[:, env.start - 1] if anchored else usual_price,
         unit_cost=cost,
+        cost_at_last_price=cost_at_last_price,
+        usual_cost=env.history["usual_cost"].to_numpy(),
         price_realization=env.realization,
         competitor_avg_price=rival,
         base_units=base,

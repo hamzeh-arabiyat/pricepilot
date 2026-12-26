@@ -8,7 +8,7 @@ same engine, under the same limits, could do without estimation error.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import pandas as pd
@@ -54,6 +54,12 @@ def cost_plus(decision: Decision) -> np.ndarray:
     return _limit(decision.products["unit_cost"].to_numpy() / (1 - margin), decision)
 
 
+def cost_plus_higher(decision: Decision) -> np.ndarray:
+    """The laziest way to more profit: the usual markup, then 5% on every price."""
+    margin = decision.history["usual_margin"].to_numpy()
+    return _limit(1.05 * decision.products["unit_cost"].to_numpy() / (1 - margin), decision)
+
+
 def competitor_matching(decision: Decision) -> np.ndarray:
     """Price at the competitor average."""
     return _limit(decision.products["competitor_avg_price"].to_numpy(dtype=float), decision)
@@ -92,11 +98,22 @@ def pricepilot(decision: Decision) -> np.ndarray:
     return price
 
 
+def one_elasticity(decision: Decision) -> np.ndarray:
+    """The production engine told that all products are equally price-sensitive.
+
+    Shows how much of the result comes from telling products apart.
+    """
+    average = decision.products["elasticity"].mean()
+    return pricepilot(replace(decision, products=decision.products.assign(elasticity=average)))
+
+
 STRATEGIES: dict[str, Callable[[Decision], np.ndarray]] = {
     "Cost-plus": cost_plus,
+    "Cost-plus and 5% higher": cost_plus_higher,
     "Competitor matching": competitor_matching,
     "Fixed margin": fixed_margin,
     "Rule-based": rule_based,
+    "One elasticity for all": one_elasticity,
     PRICEPILOT: pricepilot,
     PERFECT: pricepilot,  # same engine, fed the true elasticities and mean demand
 }

@@ -39,10 +39,8 @@ def run_market(engine, seed: int, workers: int) -> pd.DataFrame:
         settings = get_settings().model_copy(update={"seed": seed, "data_dir": Path(folder)})
         generate_data(engine, settings)
         market = load_truth(settings.ground_truth_dir)
-    snapshot = PostgresStore(engine).load("product_snapshot").set_index("product_id")
-    environment = build_environment(
-        load_panel(engine), market, snapshot["price_realization"], workers=workers
-    )
+    snapshot = PostgresStore(engine).load("product_snapshot")
+    environment = build_environment(load_panel(engine), market, snapshot, workers=workers)
     baseline = [s for s in SCENARIOS if s.name == "Baseline"]
     runs = run_backtest(environment, baseline, baseline_seeds=6, workers=workers)
     return summarize_backtest(runs).assign(market_seed=seed)

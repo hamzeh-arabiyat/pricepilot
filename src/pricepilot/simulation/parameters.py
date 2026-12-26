@@ -83,6 +83,11 @@ CATEGORIES: tuple[CategorySpec, ...] = (
 )
 # fmt: on
 
+# Share of units sent back: electrical parts and motorcycle accessories most, oil hardly ever.
+RETURN_RATES = {"BRK": 0.04, "OIL": 0.01, "FLT": 0.02, "BAT": 0.05, "SUS": 0.05,
+                "MOT": 0.07, "ENG": 0.05, "ELC": 0.09, "TIR": 0.02, "COL": 0.05}  # fmt: skip
+PAYMENT_FEE_RATE = 0.025  # same rate as the demo's business_settings
+
 # Spread of landed cost between products of the same part and brand tier (log scale).
 PART_COST_SIGMA = 0.20
 

@@ -13,13 +13,16 @@ import numpy as np
 import pandas as pd
 
 from pricepilot.optimization.demand_response import draw_parameters, expected_units
+from pricepilot.optimization.economics import net_price_for_margin, unit_contribution
 from pricepilot.optimization.explanations import (
     PriceBounds,
     binding_constraints,
     confidence_label,
+    failure_conditions,
     rationale,
     risk_label,
 )
+from pricepilot.optimization.inputs import RIVAL_DOUBTS
 from pricepilot.optimization.policy import Objective, PricingPolicy
 from pricepilot.optimization.portfolio import InfeasiblePortfolioError, select_portfolio
 
@@ -40,10 +43,15 @@ REQUIRED_COLUMNS = (
     "max_observed_price",
 )
 CANDIDATES_PER_PRODUCT = 41
-ENGINE_VERSION = 3  # raise when the logic changes, so stored batches are not reused
+ENGINE_VERSION = 4  # raise when the logic changes, so stored batches are not reused
 TARGET_WEEKS_OF_SUPPLY = 13
 EXCESS_STOCK_CHARGE = 0.10  # value lost per unit of excess stock carried, as a share of cost
 MATERIAL_MOVE = 0.01
+VOLUME_FLOOR = "portfolio volume floor"
+OPTIMIZED, PASS_THROUGH = "optimized", "cost pass-through"
+# Doubts about demand. They do not stop a business from passing on a higher supplier cost.
+UNRELIABLE = "the elasticity estimate is unreliable"
+UNLIKELY = "the chance of a profit gain is below the {:.0%} threshold"
 
 
 def to_price_points(price: np.ndarray) -> np.ndarray:
@@ -58,7 +66,6 @@ def price_bounds(products: pd.DataFrame, policy: PricingPolicy) -> PriceBounds:
     """Intersect every product-level constraint into one interval."""
     current = products["current_price"].to_numpy(dtype=float)
     competitor = products["competitor_avg_price"].to_numpy(dtype=float)
-    unit_total = (products["unit_cost"] + products["variable_cost"]).to_numpy(dtype=float)
     realization = products["price_realization"].to_numpy(dtype=float)
     nothing = np.full(len(products), np.nan)
 
@@ -66,7 +73,10 @@ def price_bounds(products: pd.DataFrame, policy: PricingPolicy) -> PriceBounds:
         return products[column].to_numpy(dtype=float) if column in products else nothing
 
     floors = {
-        "minimum margin": unit_total / (realization * (1 - policy.min_contribution_margin)),
+        "minimum margin": net_price_for_margin(products, policy.min_contribution_margin)
+        / realization,
+        "largest customer discount": net_price_for_margin(products, 0.0)
+        / optional("lowest_realization"),
         "maximum decrease": current * (1 - policy.max_decrease),
         "observed price range": products["min_observed_price"].to_numpy(dtype=float)
         * (1 - policy.price_support_margin),
@@ -117,15 +127,46 @@ def _candidate_prices(
     steps = np.linspace(0, 1, count - 1)
     low, high = bounds.low[:, None], np.maximum(bounds.high, bounds.low)[:, None]
     grid = low + (high - low) * steps
+    usable = np.ones_like(grid, dtype=bool)
     if policy.round_to_price_points:
         rounded = to_price_points(grid)
         inside = (rounded >= low - 1e-9) & (rounded <= high + 1e-9)
-        grid = np.where(inside, rounded, grid.round(2))
+        # Other endings are used only where no regular price point fits between the limits.
+        fits = inside.any(axis=1, keepdims=True)
+        grid, usable = np.where(fits, rounded, grid.round(2)), inside | ~fits
     prices = np.column_stack([current, grid])
     tolerance = 0.006  # half a cent of rounding, plus float error
     allowed = (prices >= low - tolerance) & (prices <= high + tolerance)
     allowed &= (bounds.low <= bounds.high)[:, None]
+    allowed[:, 1:] &= usable
     return prices, allowed
+
+
+def pass_through_prices(
+    products: pd.DataFrame, bounds: PriceBounds, policy: PricingPolicy
+) -> np.ndarray:
+    """Price that adds, dollar for dollar, the supplier increase today's price does not cover.
+
+    The increase is measured from the product's usual cost, or from the cost at the last price
+    change if that was lower. Earlier partial increases count: only the part still missing
+    compared with the usual margin is added. NaN where the missing part is small or no permitted
+    price point exists.
+    """
+    known = [c for c in ("cost_at_last_price", "usual_cost") if c in products]
+    if policy.pass_through_trigger is None or not known:
+        return np.full(len(products), np.nan)
+    current = products["current_price"].to_numpy(dtype=float)
+    cost = products["unit_cost"].to_numpy(dtype=float)
+    missing = cost - products[known].min(axis=1).to_numpy(dtype=float)
+    if "reference_price" in products:
+        reference = products["reference_price"].to_numpy(dtype=float)
+        missing = np.fmin(missing, cost * (1 - current / reference))
+    target = np.minimum(current + missing, bounds.high)
+    if policy.round_to_price_points:
+        step = np.where(target < 20, 0.5, 1.0)  # round down, so the limits still hold
+        target = np.floor((target + 0.01) / step + 1e-9) * step - 0.01
+    valid = (missing >= policy.pass_through_trigger * (cost - missing)) & (target >= bounds.low)
+    return np.where(valid & (target >= current * (1 + MATERIAL_MOVE)), target.round(2), np.nan)
 
 
 def _objective_score(
@@ -167,7 +208,10 @@ def optimize_prices(
         products: One row per product with ``REQUIRED_COLUMNS``. ``base_units`` is the demand
             forecast over the policy horizon at ``current_price``. Optional columns:
             ``price_floor``, ``price_ceiling``, ``reference_price`` (the price that earns the
-            product's usual margin at today's cost) and ``data_quality_flag`` (blank when fine).
+            product's usual margin at today's cost), ``usual_cost``, ``cost_at_last_price``,
+            ``return_rate``,
+            ``fee_rate``, ``lowest_realization`` (net over list price of the best customer
+            tier) and ``data_quality_flag`` (blank when fine). Unknown stock counts as enough.
         policy: Guardrails and objective.
 
     Returns:
@@ -184,12 +228,15 @@ def optimize_prices(
     if (current <= 0).any() or (products["unit_cost"] <= 0).any():
         raise ValueError("prices and costs must be positive")
     base = np.maximum(products["base_units"].to_numpy(dtype=float), 0)
-    available = np.maximum(products["available_units"].to_numpy(dtype=float), 0)
+    available = np.maximum(products["available_units"].fillna(np.inf).to_numpy(dtype=float), 0)
     realization = products["price_realization"].to_numpy(dtype=float)
-    unit_total = (products["unit_cost"] + products["variable_cost"]).to_numpy(dtype=float)
 
     bounds = price_bounds(products, policy)
     prices, allowed = _candidate_prices(current, bounds, policy, n_candidates)
+    # The last column is the cost pass-through price. Only the fallback below may choose it.
+    pass_through = pass_through_prices(products, bounds, policy)
+    prices = np.column_stack([prices, np.where(np.isnan(pass_through), current, pass_through)])
+    allowed = np.column_stack([allowed, np.zeros(len(products), dtype=bool)])
     slopes, level = draw_parameters(
         products["elasticity"].to_numpy(dtype=float),
         products["std_error"].to_numpy(dtype=float),
@@ -202,8 +249,9 @@ def optimize_prices(
         (base[:, None] * level)[:, None, :], ratio[:, :, None], slopes[:, None, :]
     )
     sold = np.minimum(demand, available[:, None, None])
-    unit_margin = prices * realization[:, None] - unit_total[:, None]
+    unit_margin = unit_contribution(products, prices * realization[:, None])
     profit_draws = unit_margin[:, :, None] * sold
+    profit_draws -= policy.repricing_cost * (np.abs(ratio - 1) > 1e-9)[:, :, None]
     delta = profit_draws - profit_draws[:, [0], :]
 
     units = sold.mean(axis=2)
@@ -228,11 +276,36 @@ def optimize_prices(
     flagged = np.array([bool(r) for r in reasons])
     wants_change = gate.worthwhile[rows, best_alone] & gate.material[rows, best_alone]
     escalated = flagged & (wants_change | must_move | ~feasible)
+    # Passing on a higher supplier cost is the default, so here the burden of proof is reversed: it
+    # is skipped only if a loss is likely. The forecast holds rivals' prices fixed although they
+    # often face the same increase, so it understates the case for passing it on.
+    only_demand_doubt = np.array([bool(r) and all(_is_demand_doubt(x) for x in r) for r in reasons])
+    no_case = ~(allowed & gate.passed)[:, 1:].any(axis=1)  # nothing else to recommend
+    fallback = (
+        (only_demand_doubt | (~flagged & no_case))
+        & ~np.isnan(pass_through)
+        & ((delta[:, -1] > 0).mean(axis=1) >= 1 - policy.min_probability_of_gain)
+    )
+    escalated &= ~fallback
 
-    # Flagged products stay at their current price while the portfolio limits are solved, so
-    # the limits hold for the changes actually proposed, not for ones a person may reject.
+    # Flagged products keep a fixed price while the portfolio limits are solved, so the limits
+    # hold for the changes actually proposed, not for ones a person may reject.
+    pinned = flagged | fallback
+    fixed = np.where(fallback, prices.shape[1] - 1, 0)
     standalone = np.where(must_move[:, None], allowed, allowed & gate.passed)
-    choice = _solve_portfolio(products, policy, gain, units, allowed, standalone, flagged)
+    sales_value = units * (current * realization)[:, None]
+    unlimited = _solve_portfolio(None, None, gain, sales_value, allowed, standalone, pinned, fixed)
+    choice = _solve_portfolio(
+        policy.max_price_changes,
+        _minimum_volume(products, policy, sales_value[:, 0]),
+        gain,
+        sales_value,
+        allowed,
+        standalone,
+        pinned,
+        fixed,
+    )
+    limited = choice != unlimited
     choice = np.where(escalated, best_alone, choice)
     chosen_delta = delta[rows, choice]
     chosen_price = prices[rows, choice]
@@ -253,6 +326,12 @@ def optimize_prices(
             "elasticity_ci_high": products["elasticity"] + 1.96 * products["std_error"],
             "current_demand": units[:, 0],
             "projected_demand": units[rows, choice],
+            "basis": np.where(fallback, PASS_THROUGH, OPTIMIZED),
+            "breakeven_elasticity": _breakeven(
+                unit_margin[:, 0], unit_margin[rows, choice], chosen_price / current
+            ),
+            "price_without_limit": prices[rows, unlimited],
+            "gain_without_limit": delta[rows, unlimited].mean(axis=1),
             "current_revenue": revenue[:, 0],
             "current_profit": profit[:, 0],
             "revenue_impact": revenue[rows, choice] - revenue[:, 0],
@@ -262,7 +341,18 @@ def optimize_prices(
             "probability_of_gain": (chosen_delta > 0).mean(axis=1),
         }
     )
-    return _decide(result, products, policy, bounds, choice != 0, escalated, reasons)
+    return _decide(result, products, policy, bounds, choice != 0, escalated, limited, reasons)
+
+
+def _is_demand_doubt(reason: str) -> bool:
+    return reason in (UNRELIABLE, *RIVAL_DOUBTS) or reason.startswith(UNLIKELY.split("{")[0])
+
+
+def _breakeven(before: np.ndarray, after: np.ndarray, ratio: np.ndarray) -> np.ndarray:
+    """Elasticity at which the new price earns exactly as much as the old one."""
+    with np.errstate(divide="ignore", invalid="ignore"):
+        value = np.log(before / after) / np.log(ratio)
+    return np.where(np.isfinite(value) & (np.abs(ratio - 1) > 1e-9), value, np.nan)
 
 
 @dataclass(frozen=True)
@@ -288,36 +378,34 @@ def _evidence_gate(
     if policy.objective is not Objective.PROFIT:
         # These objectives give up some profit on purpose. profit_tolerance limits how much.
         return EvidenceGate(material, score > score[:, [0]], np.ones_like(material))
-    threshold = policy.min_gain_pct * np.maximum(np.abs(score[:, [0]]), 1.0)
-    likely = (delta > 0).mean(axis=2) >= policy.min_probability_of_gain
+    threshold = np.maximum(policy.min_gain_pct * np.abs(score[:, [0]]), policy.min_gain_dollars)
+    needed = np.where(ratio < 1, policy.min_probability_for_cuts, policy.min_probability_of_gain)
+    likely = (delta > 0).mean(axis=2) >= needed
     return EvidenceGate(material, delta.mean(axis=2) >= threshold, likely)
 
 
 def _solve_portfolio(
-    products: pd.DataFrame,
-    policy: PricingPolicy,
+    max_changes: int | None,
+    minimum_volume: float | None,
     gain: np.ndarray,
-    units: np.ndarray,
+    volume: np.ndarray,
     allowed: np.ndarray,
     standalone: np.ndarray,
     held: np.ndarray,
+    fixed: np.ndarray,
 ) -> np.ndarray:
-    """Pick one price per product under the shared limits.
+    """Pick one price per product under the shared limits. ``held`` products take ``fixed``.
 
     Only changes that stand on their own evidence are used at first. If they cannot meet the
     limits, any permitted price may be used, because a portfolio limit is a hard constraint.
     """
-    minimum_units = _minimum_units(products, policy, units[:, 0])
+    rows = np.flatnonzero(held)
     for candidates in (standalone, allowed):
         selectable = candidates & ~held[:, None]
-        selectable[held, 0] = True
+        selectable[rows, fixed[rows]] = True
         try:
             return select_portfolio(
-                np.where(selectable, gain, 0.0),
-                units,
-                selectable,
-                policy.max_price_changes,
-                minimum_units,
+                np.where(selectable, gain, 0.0), volume, selectable, max_changes, minimum_volume
             )
         except InfeasiblePortfolioError:
             if candidates is allowed:
@@ -325,21 +413,22 @@ def _solve_portfolio(
     raise AssertionError("unreachable")
 
 
-def _minimum_units(
-    products: pd.DataFrame, policy: PricingPolicy, current_units: np.ndarray
+def _minimum_volume(
+    products: pd.DataFrame, policy: PricingPolicy, current_volume: np.ndarray
 ) -> float | None:
-    """Portfolio volume floor in units.
+    """Portfolio volume floor, in units valued at today's prices.
 
-    With a ``reference_price`` column the floor is anchored to demand at that price: the volume
-    the business would have at its usual margins. Without an anchor, repeated runs could each
-    give up a permitted 3% and drift, and a cost increase could never be passed on.
+    Counting pieces instead would let the loss of a $7 filter weigh as much as that of a $340
+    tire. With a ``reference_price`` column the floor is anchored to demand at that price: the
+    volume the business would have at its usual margins. Without an anchor, repeated runs could
+    each give up a permitted 3% and drift, and a cost increase could never be passed on.
     """
     if policy.min_portfolio_volume is None:
         return None
     if "reference_price" in products:
         ratio = (products["reference_price"] / products["current_price"]).to_numpy(dtype=float)
-        current_units = current_units * ratio ** products["elasticity"].to_numpy(dtype=float)
-    return policy.min_portfolio_volume * float(current_units.sum())
+        current_volume = current_volume * ratio ** products["elasticity"].to_numpy(dtype=float)
+    return policy.min_portfolio_volume * float(current_volume.sum())
 
 
 def _decide(
@@ -349,6 +438,7 @@ def _decide(
     bounds: PriceBounds,
     changed: np.ndarray,
     escalated: np.ndarray,
+    limited: np.ndarray,
     reasons: list[list[str]],
 ) -> pd.DataFrame:
     """Label each choice with an action, confidence, risk and rationale."""
@@ -360,7 +450,8 @@ def _decide(
         {
             "confidence": confidence_label(row, products["reliability"].iat[i]),
             "risk": risk_label(row, products["reliability"].iat[i]),
-            "binding_constraints": binding_constraints(row, i, bounds),
+            "binding_constraints": binding_constraints(row, i, bounds)
+            + ([VOLUME_FLOOR] if limited[i] and not escalated[i] else []),
             "review_reasons": reasons[i] if escalated[i] else [],
         }
         for i, row in enumerate(result.itertuples(index=False))
@@ -368,6 +459,7 @@ def _decide(
     result = pd.concat([result, pd.DataFrame(details, index=result.index)], axis=1)
 
     hold = result["action"] == "maintain"
+    result["breakeven_elasticity"] = result["breakeven_elasticity"].mask(hold)
     result.loc[hold, "recommended_price"] = result["current_price"]
     result.loc[hold, "projected_margin_pct"] = result["current_margin_pct"]
     result.loc[hold, "projected_demand"] = result["current_demand"]
@@ -381,6 +473,9 @@ def _decide(
     ]
     result.loc[hold, zero_columns] = 0.0
     result["rationale"] = [rationale(r, policy) for r in result.itertuples(index=False)]
+    result["failure_conditions"] = [
+        failure_conditions(r, policy) for r in result.itertuples(index=False)
+    ]
     result["status"] = np.where(hold, "no_action", "pending")
     return result
 
@@ -404,14 +499,11 @@ def _review_reasons(
         if quality.iat[i]:
             reasons.append(quality.iat[i])
         if products["reliability"].iat[i] == "low":
-            reasons.append("the elasticity estimate is unreliable")
+            reasons.append(UNRELIABLE)
         if below_cost[i]:
             reasons.append("the product currently sells below cost")
         attractive = gate.worthwhile[i, best] and gate.material[i, best]
         if feasible[i] and not must_move[i] and attractive and not gate.likely[i, best]:
-            reasons.append(
-                "the chance of a profit gain is below the "
-                f"{policy.min_probability_of_gain:.0%} threshold"
-            )
+            reasons.append(UNLIKELY.format(policy.min_probability_of_gain))
         found.append(reasons)
     return found

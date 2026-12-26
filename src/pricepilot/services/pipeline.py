@@ -66,11 +66,14 @@ def evaluate(engine: Engine, settings: Settings, quick: bool = False) -> pd.Data
     panel = load_panel(engine)
     estimates = store.load("elasticities")
     specifications = pd.DataFrame(latest_run(store, "elasticity")["metrics"]["specifications"])
-    realization = store.load("product_snapshot").set_index("product_id")["price_realization"]
     workers = default_workers()
 
     environment = build_environment(
-        panel, market, realization, latest_run(store, "forecast")["model_name"], workers
+        panel,
+        market,
+        store.load("product_snapshot"),
+        latest_run(store, "forecast")["model_name"],
+        workers,
     )
     runs = run_backtest(
         environment,

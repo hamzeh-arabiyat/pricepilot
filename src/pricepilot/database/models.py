@@ -56,8 +56,8 @@ class Base(DeclarativeBase):
 class Category(Base):
     __tablename__ = "categories"
     category_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
-    category_code: Mapped[str] = mapped_column(String(3), unique=True)
-    category_name: Mapped[str] = mapped_column(String(60), unique=True)
+    category_code: Mapped[str] = mapped_column(String(8), unique=True)
+    category_name: Mapped[str] = mapped_column(String(80), unique=True)
 
 
 class Region(Base):
@@ -78,18 +78,21 @@ class Supplier(Base):
 class Product(Base):
     __tablename__ = "products"
     product_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
-    sku: Mapped[str] = mapped_column(String(12), unique=True)
+    sku: Mapped[str] = mapped_column(String(60), unique=True)
     product_name: Mapped[str] = mapped_column(String(120))
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.category_id"), index=True)
     supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.supplier_id"), index=True)
-    brand_tier: Mapped[str] = mapped_column(String(10))
+    brand_tier: Mapped[str] = mapped_column(String(20))
     variable_cost: Mapped[Decimal] = mapped_column(
         Money, comment="Freight, picking and packing per unit, on top of landed cost"
     )
     launch_date: Mapped[date] = mapped_column(Date)
+    price_floor: Mapped[Decimal | None] = mapped_column(
+        Money, comment="Lowest allowed list price, for example a minimum advertised price"
+    )
     __table_args__ = (
         CheckConstraint("variable_cost >= 0", name="variable_cost_non_negative"),
-        CheckConstraint(_in("brand_tier", ("Premium", "Standard", "Value")), name="brand_tier"),
+        CheckConstraint("price_floor > 0", name="price_floor"),
     )
 
 
@@ -97,12 +100,11 @@ class Customer(Base):
     __tablename__ = "customers"
     customer_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
     customer_name: Mapped[str] = mapped_column(String(80))
-    segment: Mapped[str] = mapped_column(String(10))
+    segment: Mapped[str] = mapped_column(String(40))
     region_id: Mapped[int] = mapped_column(ForeignKey("regions.region_id"), index=True)
     state: Mapped[str] = mapped_column(String(2))
-    discount_tier: Mapped[str] = mapped_column(String(10))
+    discount_tier: Mapped[str] = mapped_column(String(20))
     signup_date: Mapped[date] = mapped_column(Date)
-    __table_args__ = (CheckConstraint(_in("segment", ("Retail", "Wholesale")), name="segment"),)
 
 
 class Competitor(Base):
@@ -181,6 +183,7 @@ class InventorySnapshot(Base):
             "on_hand_start >= 0 AND on_hand_end >= 0 AND units_received >= 0 AND on_order >= 0",
             name="non_negative",
         ),
+        CheckConstraint("on_hand_end <= on_hand_start", name="closing"),
     )
 
 
@@ -207,6 +210,60 @@ class TransactionItem(Base):
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("unit_price > 0 AND unit_price <= list_price", name="net_below_list"),
         CheckConstraint("unit_cost > 0", name="cost_positive"),
+        CheckConstraint(
+            "promo_discount_pct >= 0 AND promo_discount_pct < 1 "
+            "AND customer_discount_pct >= 0 AND customer_discount_pct < 1",
+            name="discounts",
+        ),
+    )
+
+
+class ReturnedGoods(Base):
+    __tablename__ = "returns"
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.product_id"), primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    quantity: Mapped[int] = mapped_column(Integer)
+    __table_args__ = (CheckConstraint("quantity > 0", name="quantity_positive"),)
+
+
+# --------------------------------------------------------------------------- business data
+
+
+class BusinessSettings(Base):
+    """One row: whose data this is and the cost rates that apply to every sale."""
+
+    __tablename__ = "business_settings"
+    settings_id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    company_name: Mapped[str] = mapped_column(String(80))
+    origin: Mapped[str] = mapped_column(String(10))
+    currency: Mapped[str] = mapped_column(String(3))
+    payment_fee_rate: Mapped[Decimal] = mapped_column(Rate)
+    default_return_rate: Mapped[Decimal] = mapped_column(Rate)
+    __table_args__ = (
+        CheckConstraint("settings_id = 1", name="one_row"),
+        CheckConstraint(_in("origin", ("synthetic", "business")), name="origin"),
+        CheckConstraint(
+            "payment_fee_rate >= 0 AND payment_fee_rate < 0.2 "
+            "AND default_return_rate >= 0 AND default_return_rate < 0.5",
+            name="rates",
+        ),
+    )
+
+
+class DataImport(Base):
+    """One accepted import of company files. The files stay on disk, so it can be restored."""
+
+    __tablename__ = "data_imports"
+    import_id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    source_name: Mapped[str] = mapped_column(String(120))
+    actor: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(12))
+    quality_score: Mapped[int] = mapped_column(Integer)
+    report: Mapped[dict] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    directory: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        CheckConstraint(_in("status", ("active", "superseded", "rolled_back")), name="status"),
     )
 
 
@@ -301,9 +358,27 @@ class PricingRecommendation(Base):
     rationale: Mapped[str] = mapped_column(Text)
     binding_constraints: Mapped[list] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     status: Mapped[str] = mapped_column(String(12))
+    basis: Mapped[str] = mapped_column(String(20), server_default="optimized")
+    current_revenue: Mapped[float] = mapped_column(Double, server_default="0")
+    current_profit: Mapped[float] = mapped_column(Double, server_default="0")
+    breakeven_elasticity: Mapped[float | None] = mapped_column(Double)
+    failure_conditions: Mapped[str] = mapped_column(Text, server_default="")
+    approved_price: Mapped[Decimal | None] = mapped_column(
+        Money, comment="Set by the reviewer; may differ from the recommended price"
+    )
+    effective_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         UniqueConstraint("batch_key", "product_id"),
+        CheckConstraint(
+            "confidence IN ('high', 'medium', 'low') AND risk IN ('high', 'medium', 'low') "
+            "AND probability_of_gain BETWEEN 0 AND 1",
+            name="labels",
+        ),
+        CheckConstraint(
+            "approved_price > 0 AND (status = 'approved' OR approved_price IS NULL)",
+            name="approval",
+        ),
         CheckConstraint(_in("action", RECOMMENDATION_ACTIONS), name="action"),
         CheckConstraint(_in("status", RECOMMENDATION_STATUSES), name="status"),
         CheckConstraint("recommended_price > 0 AND current_price > 0", name="prices_positive"),

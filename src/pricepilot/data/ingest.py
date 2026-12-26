@@ -28,6 +28,7 @@ LOAD_ORDER = (
     "inventory_snapshots",
     "transactions",
     "transaction_items",
+    "returns",
 )
 
 
@@ -89,7 +90,8 @@ def load_source_tables(engine: Engine, tables: dict[str, pd.DataFrame]) -> dict[
     loaded = {}
     with engine.begin() as connection:
         for name in LOAD_ORDER:
-            loaded[name] = upsert(connection, name, tables[name])
+            if name in tables:
+                loaded[name] = upsert(connection, name, tables[name])
         loaded["data_quality_issues"] = upsert(
             connection,
             "data_quality_issues",

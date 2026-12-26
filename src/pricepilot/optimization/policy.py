@@ -38,7 +38,26 @@ class PricingPolicy(BaseModel):
 
     # Evidence thresholds
     min_probability_of_gain: float = Field(0.70, ge=0.5, le=1)
+    min_probability_for_cuts: float = Field(
+        0.85,
+        ge=0.5,
+        le=1,
+        description="Cuts need stronger evidence: they are chosen where price sensitivity looks "
+        "highest, which is also where it is most often overestimated",
+    )
     min_gain_pct: float = Field(0.005, ge=0, description="Ignore gains below this profit share")
+    min_gain_dollars: float = Field(
+        10.0, ge=0, description="Ignore gains below this amount per product and horizon"
+    )
+    repricing_cost: float = Field(
+        5.0, ge=0, description="Cost of changing one price: labels, systems and checking"
+    )
+    pass_through_trigger: float | None = Field(
+        0.03,
+        ge=0,
+        description="Pass on supplier increases above this share where the demand evidence "
+        "supports no other price; None keeps the old price instead",
+    )
     risk_aversion: float = Field(0.25, ge=0, description="Standard deviations deducted from gain")
     profit_tolerance: float = Field(
         0.05, ge=0, le=0.5, description="Profit a non-profit objective may give up"
@@ -50,7 +69,7 @@ class PricingPolicy(BaseModel):
         0.97,
         gt=0,
         le=1.5,
-        description="Floor on total units, as a share of the units expected at each product's "
-        "usual margin and today's cost. Profit alone would trade "
+        description="Floor on total volume, valued at today's prices, as a share of the volume "
+        "expected at each product's usual margin and today's cost. Profit alone would trade "
         "away far more volume than most distributors accept; None removes the floor.",
     )

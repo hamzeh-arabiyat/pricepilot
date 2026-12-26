@@ -159,8 +159,8 @@ def test_saved_model_reproduces_the_stored_forecast(trained, store, panel, model
 
 @pytest.fixture(scope="module")
 def backtest(panel, market, store):
-    realization = store.load("product_snapshot").set_index("product_id")["price_realization"]
-    environment = build_environment(panel, market, realization, "Poisson regression", workers=1)
+    snapshot = store.load("product_snapshot")
+    environment = build_environment(panel, market, snapshot, "Poisson regression", workers=1)
     baseline, competitor = SCENARIOS[0], SCENARIOS[1]
     runs = run_backtest(environment, [baseline, competitor], baseline_seeds=3, scenario_seeds=2)
     return environment, runs
@@ -208,6 +208,8 @@ def test_cycle_models_only_see_the_past(backtest, panel, market) -> None:
     corrupted = panel.copy()
     future = corrupted["week_start"] >= market.weeks[first.week]
     corrupted.loc[future, "units"] = 9999
-    again = _fit_cycle(corrupted, market, first.week, "Poisson regression")
+    again = _fit_cycle(
+        corrupted, market, first.week, "Poisson regression", backtest[0].shared_error
+    )
     np.testing.assert_allclose(again.elasticity, first.elasticity)
     np.testing.assert_allclose(again.base_units, first.base_units)

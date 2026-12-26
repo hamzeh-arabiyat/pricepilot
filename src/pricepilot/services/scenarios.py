@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pricepilot.optimization import PricingPolicy, optimize_prices
 from pricepilot.optimization.demand_response import draw_parameters, expected_units
+from pricepilot.optimization.economics import unit_contribution
 
 LABEL = "Modeled projection on synthetic data"
 
@@ -53,11 +54,14 @@ class ScenarioResult(BaseModel):
 def _outcome(inputs: pd.DataFrame, price: np.ndarray) -> pd.DataFrame:
     ratio = price / inputs["current_price"].to_numpy(dtype=float)
     demand = expected_units(inputs["base_units"].to_numpy(), ratio, inputs["elasticity"].to_numpy())
-    units = np.minimum(demand, inputs["available_units"].to_numpy())
+    units = np.fmin(demand, inputs["available_units"].to_numpy(dtype=float))
     net = price * inputs["price_realization"].to_numpy(dtype=float)
-    unit_cost = (inputs["unit_cost"] + inputs["variable_cost"]).to_numpy(dtype=float)
     return pd.DataFrame(
-        {"units": units, "revenue": units * net, "contribution": units * (net - unit_cost)}
+        {
+            "units": units,
+            "revenue": units * net,
+            "contribution": units * unit_contribution(inputs, net),
+        }
     )
 
 
@@ -133,10 +137,9 @@ def price_curve(product: pd.DataFrame, width: float = 0.25, points: int = 51) ->
     demand = expected_units(
         float(row["base_units"].iloc[0]) * level, (prices / current)[:, None], slopes
     )
-    units = np.minimum(demand, float(row["available_units"].iloc[0]))
+    units = np.fmin(demand, float(row["available_units"].iloc[0]))
     net = prices * float(row["price_realization"].iloc[0])
-    unit_cost = float(row["unit_cost"].iloc[0]) + float(row["variable_cost"].iloc[0])
-    profit = units * (net - unit_cost)[:, None]
+    profit = units * unit_contribution(row, net[None, :])[0][:, None]
     low, high = np.quantile(units, [0.05, 0.95], axis=1)
     profit_low, profit_high = np.quantile(profit, [0.05, 0.95], axis=1)
     return pd.DataFrame(

@@ -96,7 +96,13 @@ def test_there_are_enough_documented_queries() -> None:
 def test_business_query_runs(engine, name: str) -> None:
     frame = run_query(engine, name)
     assert len(frame.columns) >= 3
-    if name not in {"competitor_price_moves", "cost_passthrough_gaps", "new_product_ramp"}:
+    may_be_empty = {
+        "competitor_price_moves",
+        "cost_passthrough_gaps",
+        "new_product_ramp",
+        "recommendation_performance",  # needs four weeks of sales after an approval
+    }
+    if name not in may_be_empty:
         assert not frame.empty
 
 

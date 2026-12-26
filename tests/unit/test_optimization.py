@@ -5,7 +5,8 @@ from pydantic import ValidationError
 
 from pricepilot.optimization import Objective, PricingPolicy, optimize_prices
 from pricepilot.optimization.demand_response import draw_parameters, expected_units
-from pricepilot.optimization.engine import price_bounds, to_price_points
+from pricepilot.optimization.economics import net_price_for_margin, unit_contribution
+from pricepilot.optimization.engine import pass_through_prices, price_bounds, to_price_points
 from pricepilot.optimization.inputs import available_supply, data_quality_flags, demand_error_for
 from pricepilot.optimization.portfolio import InfeasiblePortfolioError, select_portfolio
 
@@ -18,7 +19,11 @@ FREE = PricingPolicy(
     round_to_price_points=False,
     risk_aversion=0,
     min_portfolio_volume=None,
+    repricing_cost=0,
+    min_gain_dollars=0,
 )
+# Not applicable to a price that stays, so these may be empty.
+OPTIONAL = ["breakeven_elasticity"]
 
 
 def test_recovers_the_textbook_optimum(optimizer_inputs) -> None:
@@ -118,7 +123,7 @@ def test_data_quality_flag_goes_to_manual_review(optimizer_inputs) -> None:
 def test_zero_demand_is_held(optimizer_inputs) -> None:
     out = optimize_prices(optimizer_inputs.assign(base_units=0.0), PricingPolicy())
     assert (out["action"] == "maintain").all()
-    assert np.isfinite(out.select_dtypes("number")).all().all()
+    assert np.isfinite(out.drop(columns=OPTIONAL).select_dtypes("number")).all().all()
 
 
 def test_scarce_stock_removes_the_case_for_a_price_cut(optimizer_inputs) -> None:
@@ -138,7 +143,7 @@ def test_extreme_values_stay_finite(optimizer_inputs) -> None:
         elasticity=[-0.01, -25.0, -2.0, -2.0], base_units=[1e7, 1e7, 1e-3, 0]
     )
     out = optimize_prices(extreme, PricingPolicy(min_portfolio_volume=None))
-    assert np.isfinite(out.select_dtypes("number")).all().all()
+    assert np.isfinite(out.drop(columns=OPTIONAL).select_dtypes("number")).all().all()
 
 
 @pytest.mark.parametrize("objective", list(Objective))
@@ -189,11 +194,126 @@ def test_volume_floor_holds_for_the_changes_actually_proposed(rng) -> None:
     )
     out = optimize_prices(products, PricingPolicy(min_portfolio_volume=0.97))
     proposed = out[out["action"].isin(["increase", "decrease"])]
-    lost = (proposed["current_demand"] - proposed["projected_demand"]).sum()
+    lost = (proposed["current_demand"] - proposed["projected_demand"]) * proposed["current_price"]
+    total = (out["current_demand"] * out["current_price"]).sum()
     assert len(proposed) > 20
-    assert lost <= 0.03 * out["current_demand"].sum() + 1e-6
+    assert lost.sum() <= 0.03 * total + 1e-6
     assert (proposed["profit_impact"] > 0).all()
     assert (proposed["probability_of_gain"] >= 0.70).all()
+
+
+def test_volume_floor_weighs_products_by_value(optimizer_inputs) -> None:
+    """Regression: a floor in pieces made a $7 filter weigh as much as a $340 tire."""
+    pair = optimizer_inputs.iloc[[0, 0]].assign(product_id=[1, 2]).reset_index(drop=True)
+    money = ["current_price", "unit_cost", "variable_cost", "competitor_avg_price",
+             "min_observed_price", "max_observed_price"]  # fmt: skip
+    pair.loc[0, money] = pair.loc[0, money] / 20
+    policy = PricingPolicy(
+        min_portfolio_volume=0.97, round_to_price_points=False, repricing_cost=0,
+        min_gain_dollars=0,
+    )  # fmt: skip
+    out = optimize_prices(pair, policy)
+    # Same demand and margins, so the cheap product must not be the only one held back.
+    assert out.loc[0, "price_change_pct"] == pytest.approx(out.loc[1, "price_change_pct"], abs=0.02)
+
+
+def test_a_hold_caused_by_the_volume_floor_says_so(optimizer_inputs) -> None:
+    """Regression: such holds once claimed that no change offered a gain."""
+    raises = optimizer_inputs.assign(elasticity=-1.6, unit_cost=optimizer_inputs["unit_cost"] / 1.1)
+    free = optimize_prices(raises, PricingPolicy(min_portfolio_volume=None))
+    held = optimize_prices(raises, PricingPolicy(min_portfolio_volume=0.99))
+    affected = held["price_change_pct"] != free["price_change_pct"]
+    assert affected.any()
+    for row in held[affected].itertuples():
+        assert "portfolio volume floor" in row.binding_constraints
+        if row.action == "maintain":
+            assert "total sales volume" in row.rationale
+
+
+def test_unit_contribution_counts_returns_and_fees() -> None:
+    products = pd.DataFrame(
+        {"unit_cost": [60.0], "variable_cost": [5.0], "return_rate": [0.1], "fee_rate": [0.03]}
+    )
+    # Per 100 sold at $100: 90 kept. Revenue 9,000, goods 5,400, freight 110 x 5, fee 300.
+    expected = (9_000 - 5_400 - 550 - 300) / 100
+    assert unit_contribution(products, np.array([100.0]))[0] == pytest.approx(expected)
+    lowest = net_price_for_margin(products, 0.08)
+    assert unit_contribution(products, lowest)[0] / lowest[0] == pytest.approx(0.08)
+
+
+def test_small_gains_are_not_worth_a_price_change(optimizer_inputs) -> None:
+    tiny = optimizer_inputs.assign(base_units=0.5)
+    out = optimize_prices(tiny, PricingPolicy(min_portfolio_volume=None))
+    assert (out["action"] == "maintain").all()
+
+
+def pass_through_case(inputs: pd.DataFrame, **changes) -> pd.DataFrame:
+    """Supplier costs rose by 5% since the last price change; elasticity is not reliable."""
+    return inputs.assign(
+        cost_at_last_price=inputs["unit_cost"] / 1.05, reliability="low", **changes
+    )
+
+
+def test_uncertain_products_pass_a_cost_increase_on(optimizer_inputs) -> None:
+    case = pass_through_case(optimizer_inputs)
+    out = optimize_prices(case, PricingPolicy(min_portfolio_volume=None))
+    passed = out[out["basis"] == "cost pass-through"]
+    assert len(passed)
+    assert (passed["action"] == "increase").all()
+    rise = passed["recommended_price"] - passed["current_price"]
+    allowed = case["unit_cost"] - case["cost_at_last_price"]
+    assert (rise <= allowed.loc[passed.index] + 1e-9).all()
+    assert passed["rationale"].str.startswith("Passes the latest supplier increase on").all()
+
+
+def test_pass_through_adds_only_the_part_still_missing(optimizer_inputs) -> None:
+    """Regression: an earlier partial price increase used to hide the rest of a cost increase."""
+    one = optimizer_inputs.iloc[[0]].assign(
+        current_price=104.0, unit_cost=66.0, usual_cost=60.0, cost_at_last_price=66.0,
+        reference_price=110.0,
+    )  # fmt: skip
+    policy = PricingPolicy(round_to_price_points=False)
+    price = pass_through_prices(one, price_bounds(one, policy), policy)
+    # At $104 the usual 40% margin covers a cost of $62.40, so $3.60 of the increase is missing.
+    assert price[0] == pytest.approx(107.60)
+
+
+def test_bad_data_or_a_small_cost_move_is_not_passed_on(optimizer_inputs) -> None:
+    policy = PricingPolicy(min_portfolio_volume=None)
+    flagged = pass_through_case(optimizer_inputs, data_quality_flag="almost no recent sales")
+    assert (optimize_prices(flagged, policy)["basis"] == "optimized").all()
+    small = pass_through_case(optimizer_inputs).assign(
+        cost_at_last_price=optimizer_inputs["unit_cost"] / 1.02
+    )
+    assert (optimize_prices(small, policy)["basis"] == "optimized").all()
+    off = PricingPolicy(min_portfolio_volume=None, pass_through_trigger=None)
+    assert (optimize_prices(pass_through_case(optimizer_inputs), off)["basis"] == "optimized").all()
+
+
+def test_breakeven_elasticity_marks_the_turning_point(optimizer_inputs) -> None:
+    out = optimize_prices(optimizer_inputs, FREE)
+    row = out[out["action"].isin(["increase", "decrease"])].iloc[0]
+    source = optimizer_inputs.loc[row.name]
+    cost = source["unit_cost"] + source["variable_cost"]
+    net = source["price_realization"]
+    before = row["current_price"] * net - cost
+    ratio = row["recommended_price"] / row["current_price"]
+    after = (row["recommended_price"] * net - cost) * ratio ** row["breakeven_elasticity"]
+    assert after == pytest.approx(before)
+    assert f"{row['breakeven_elasticity']:.1f}" in row["failure_conditions"]
+
+
+def test_every_new_price_is_a_regular_price_point(optimizer_inputs) -> None:
+    out = optimize_prices(optimizer_inputs, PricingPolicy(min_portfolio_volume=None))
+    changed = out[out["action"].isin(["increase", "decrease"])]
+    cents = (changed["recommended_price"] * 100).round().astype(int) % 100
+    assert cents.isin([99, 49]).all()
+
+
+def test_unknown_stock_and_no_rivals_do_not_block_pricing(optimizer_inputs) -> None:
+    unknown = optimizer_inputs.assign(available_units=np.nan, competitor_avg_price=np.nan)
+    out = optimize_prices(unknown, PricingPolicy(min_portfolio_volume=None))
+    assert out["action"].isin(["increase", "decrease"]).any()
 
 
 def test_volume_floor_can_be_anchored_to_a_reference_price(optimizer_inputs) -> None:
@@ -286,6 +406,8 @@ def test_input_helpers() -> None:
         "too few competitor prices",
         "almost no recent sales",
     ]
+    no_rivals = snapshot.assign(competitor_count=0, competitor_last_seen=None)
+    assert data_quality_flags(no_rivals, as_of).tolist() == ["", "", "", "almost no recent sales"]
 
 
 def cost_shock(inputs: pd.DataFrame, factor: float = 1.10) -> pd.DataFrame:

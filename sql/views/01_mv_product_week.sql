@@ -1,6 +1,9 @@
 -- One row per product, region and week the product was on sale, INCLUDING weeks with zero sales.
 -- The grid comes from product_prices, so "no row in transactions" becomes an explicit zero.
 -- is_stockout separates "nobody wanted it" (zero demand) from "we had none" (censored demand).
+-- Stock is NULL where the company keeps no count; that is unknown, not a stockout.
+-- contribution = revenue - cogs - variable_costs - payment_fees - returns_cost. A returned unit
+-- refunds its price, goes back into stock at cost, and its freight is paid twice.
 CREATE MATERIALIZED VIEW mv_product_week AS
 WITH sales AS (
     SELECT ti.product_id,
@@ -18,6 +21,13 @@ WITH sales AS (
     JOIN customers c USING (customer_id)
     JOIN products p USING (product_id)
     GROUP BY 1, 2, 3
+),
+costed AS (
+    SELECT s.*,
+           (s.revenue * b.payment_fee_rate)::numeric(14, 2) AS payment_fees,
+           ((s.revenue - s.cogs + s.variable_costs) * r.return_rate)::numeric(14, 2)
+               AS returns_cost
+    FROM sales s JOIN v_return_rate r USING (product_id) CROSS JOIN business_settings b
 )
 SELECT pp.product_id,
        r.region_id,
@@ -29,18 +39,20 @@ SELECT pp.product_id,
        COALESCE(s.revenue, 0)::numeric(14, 2) AS revenue,
        COALESCE(s.cogs, 0)::numeric(14, 2) AS cogs,
        COALESCE(s.variable_costs, 0)::numeric(14, 2) AS variable_costs,
+       COALESCE(s.payment_fees, 0) AS payment_fees,
+       COALESCE(s.returns_cost, 0) AS returns_cost,
        (COALESCE(s.revenue, 0) - COALESCE(s.cogs, 0))::numeric(14, 2) AS gross_profit,
-       (COALESCE(s.revenue, 0) - COALESCE(s.cogs, 0) - COALESCE(s.variable_costs, 0))
+       COALESCE(s.revenue - s.cogs - s.variable_costs - s.payment_fees - s.returns_cost, 0)
            ::numeric(14, 2) AS contribution,
        pp.list_price,
        pp.promo_discount_pct,
        pp.unit_cost,
-       COALESCE(i.on_hand_start, 0) AS on_hand_start,
-       COALESCE(i.on_hand_end, 0) AS on_hand_end,
-       COALESCE(i.on_hand_end, 0) = 0 AS is_stockout
+       i.on_hand_start,
+       i.on_hand_end,
+       COALESCE(i.on_hand_end = 0, FALSE) AS is_stockout
 FROM product_prices pp
 CROSS JOIN regions r
-LEFT JOIN sales s USING (product_id, region_id, week_start)
+LEFT JOIN costed s USING (product_id, region_id, week_start)
 LEFT JOIN inventory_snapshots i USING (product_id, region_id, week_start);
 
 CREATE UNIQUE INDEX ux_mv_product_week ON mv_product_week (product_id, region_id, week_start);

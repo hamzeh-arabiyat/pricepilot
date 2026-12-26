@@ -26,6 +26,7 @@ from pricepilot.simulation.parameters import (
     COMPETITORS,
     PART_COST_SIGMA,
     REGIONS,
+    RETURN_RATES,
     SimulationConfig,
 )
 
@@ -463,6 +464,13 @@ def simulate_market(cfg: SimulationConfig) -> Market:
     market.latent_demand = rngs[7].poisson(mean * gamma) * launched[:, None, :]
     market.events += _run_inventory(market, rngs[7])
     return market
+
+
+def return_rates(market: Market) -> np.ndarray:
+    """True share of each product's units that customers send back."""
+    codes = [CATEGORIES[c - 1].code for c in market.products["category_id"]]
+    spread = np.random.default_rng([market.config.seed, 176]).normal(0, 0.3, len(codes))
+    return np.array([RETURN_RATES[c] for c in codes]) * np.exp(spread)
 
 
 def expected_demand(

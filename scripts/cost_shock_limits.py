@@ -40,10 +40,8 @@ def main() -> None:
     """Run each case and save one row per case and strategy."""
     engine = get_engine()
     market = load_truth(get_settings().ground_truth_dir)
-    realization = PostgresStore(engine).load("product_snapshot").set_index("product_id")
-    environment = build_environment(
-        load_panel(engine), market, realization["price_realization"], workers=6
-    )
+    snapshot = PostgresStore(engine).load("product_snapshot")
+    environment = build_environment(load_panel(engine), market, snapshot, workers=6)
     tables = []
     for label, floor, reviewed in CASES:
         scenario = Scenario(
