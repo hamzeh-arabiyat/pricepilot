@@ -25,12 +25,27 @@ def test_the_published_markets_are_the_sealed_ones() -> None:
 def test_the_quoted_share_of_projected_gain_matches_the_record() -> None:
     summary = pd.read_csv(RESULTS / "summary.csv")
     own = summary[summary["contestant"] == "PricePilot"]
-    share = own["realised_first_gain"].sum() / own["projected_first_gain"].sum()
     better = (own["net_contribution_change"] > 0) & (own["share_of_runs_better"] >= 0.8)
     assert (len(own), better.sum()) == (6, 1)
     assert "In six unfamiliar test markets" in EVIDENCE_NOTE
     assert "in only one" in EVIDENCE_NOTE
-    assert f"About {share:.0%} of its first projected gain" in EVIDENCE_NOTE
+
+
+def test_none_of_the_first_projected_gain_appeared() -> None:
+    """Projection and result are both taken after $5 for each price change."""
+    keys = ["world", "market", "luck"]
+    runs = pd.read_csv(RESULTS / "runs.csv")
+    own, fixed = (
+        runs[runs["contestant"] == name].set_index(keys) for name in ("PricePilot", "Fixed prices")
+    )
+    first = own["actions"].map(json.loads).str[0]
+    changes = first.map(lambda counts: counts.get("increase", 0) + counts.get("decrease", 0))
+    gain = own["first_block_contribution"] - fixed["first_block_contribution"] - 5 * changes
+    realised = gain.groupby(level="world").mean().sum()
+    projected = own["projected_first_gain"].groupby(level="world").mean().sum()
+    assert projected == pytest.approx(3_260, abs=1)
+    assert realised == pytest.approx(-222, abs=1)
+    assert "None of its first projected gain appeared" in EVIDENCE_NOTE
 
 
 def test_the_single_success_came_from_fewer_price_changes() -> None:

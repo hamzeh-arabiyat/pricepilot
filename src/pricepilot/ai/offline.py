@@ -136,7 +136,8 @@ def _recommendations(r: Results) -> AssistantAnswer:
         f"{money(totals['profit_impact'], True)} of contribution over four weeks.",
         summary=f"{_plural(totals['maintain'], 'product')} should hold price and "
         f"{_plural(totals['manual_review'], 'product')} need a person to decide. The proposed "
-        f"changes would move total units by {pct(totals['units_change_pct'], True)}.",
+        f"changes would move total units by {pct(totals['units_change_pct'], True)} and revenue by "
+        f"{money(totals['revenue_impact'], True)}.",
         key_points=[
             f"{p['product_name']} ({p['sku']}): {p['action']} from ${p['current_price']:,.2f} to "
             f"${p['recommended_price']:,.2f}, projected {money(p['profit_impact'], True)} "

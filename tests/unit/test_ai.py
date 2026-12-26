@@ -33,6 +33,7 @@ class FakeStore:
 
     def __init__(self, category: str = "Tires") -> None:
         self.frames = {
+            "business_settings": pd.DataFrame({"origin": ["synthetic"]}),
             "category_profitability": pd.DataFrame(
                 {
                     "category_name": [category],
@@ -125,6 +126,33 @@ def test_invented_figure_gets_one_correction() -> None:
     assert assistant.ask("Which category leads?").mode == "live"
     correction = client.requests[2]["messages"][-1]["content"]
     assert "47.3%" in correction
+
+
+def test_a_figure_from_the_question_is_marked_as_such() -> None:
+    """A false premise must not come back looking like a figure from the database."""
+    repeated = ANSWER | {"summary": "Yes, margin fell to 47.3%."}
+    assistant, _, _ = make(calls("category_performance"), says(repeated))
+    answer = assistant.ask("Why did margin fall to 47.3%?").answer
+    assert answer.risks[-1] == "Taken from the question, not from the data: 47.3%."
+    assistant, _, _ = make(calls("category_performance"), says(ANSWER))
+    assert assistant.ask("Which category leads?").answer.risks == ANSWER["risks"]
+
+
+def test_the_model_is_told_whether_the_data_is_real() -> None:
+    class CompanyStore(FakeStore):
+        def load(self, name: str) -> pd.DataFrame:
+            data = super().load(name)
+            return data.assign(origin="business") if name == "business_settings" else data
+
+    for store, expected, other in (
+        (FakeStore(), "synthetic", "confidential"),
+        (CompanyStore(), "confidential", "synthetic"),
+    ):
+        assistant, client, _ = make(calls("category_performance"), says(ANSWER), store=store)
+        assistant.ask("Which category leads?")
+        system = client.requests[0]["system"]
+        assert expected in system
+        assert other not in system
 
 
 def test_repeated_invention_falls_back_offline() -> None:
@@ -273,14 +301,19 @@ def test_no_tool_can_write_or_take_sql() -> None:
         ("Revenue was $125,000 at a 21.6% margin.", []),
         ("Revenue was $125K, or 0.1M.", []),
         ("Revenue was $126,000.", ["$126,000"]),
-        ("Margin fell -21.6%.", []),
+        ("Margin fell -21.6%.", ["-21.6%"]),
+        ("Margin fell 21.6%.", []),
+        ("Units changed by -4.2%.", []),
+        ("Units changed by +4.2%.", ["+4.2%"]),
+        ("A cut of -8% was approved.", []),
         ("Margin was 22.6%.", ["22.6%"]),
         ("On 2026-11-23, BRK-0012 moved (90% range applies).", []),
         ("Expect $1.5 million.", ["$1.5 million"]),
     ],
 )
 def test_grounding(text: str, missing: list[str]) -> None:
-    assert unsupported_numbers(text, [{"revenue": 125_000.0, "margin": 0.2158}]) == missing
+    data = {"revenue": 125_000.0, "margin": 0.2158, "units": -0.042, "note": "A cut of 8%"}
+    assert unsupported_numbers(text, [data]) == missing
 
 
 def test_cost_includes_cache_and_fallback_attempts() -> None:

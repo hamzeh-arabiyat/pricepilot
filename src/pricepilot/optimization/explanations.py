@@ -20,6 +20,9 @@ class PriceBounds:
 
 
 def confidence_label(row, reliability: str) -> str:
+    """How well the evidence supports the advice. For a held price: how good the evidence is."""
+    if row.action == "maintain":
+        return reliability
     if reliability == "low" or row.probability_of_gain < 0.70:
         return "low"
     if reliability == "high" and row.probability_of_gain >= 0.95:
@@ -73,6 +76,11 @@ def rationale(row, policy: PricingPolicy) -> str:
         return (
             f"Hold at ${row.current_price:,.2f}. {index}No permitted change offers a large "
             "enough expected gain to justify acting."
+        )
+    if row.price_change_pct == 0:  # in review, and no useful step is permitted
+        return (
+            f"Manual review: {'; '.join(row.review_reasons)}. {index}Today's contribution margin "
+            f"is {row.current_margin_pct:.1%}. No permitted price change would help."
         )
     direction = "Raising" if row.price_change_pct > 0 else "Cutting"
     volume = row.projected_demand / row.current_demand - 1 if row.current_demand > 0 else 0.0

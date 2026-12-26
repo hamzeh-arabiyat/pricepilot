@@ -20,7 +20,7 @@ _IGNORED = re.compile(
     r"|\b90% (?:range|interval|confidence)|\b95% (?:range|interval|confidence)"
 )
 _NUMBER = re.compile(
-    r"(?<![\w.])[-+]?\$?(\d[\d,]*(?:\.\d+)?)\s?(%|percent|k\b|K\b|M\b|million|thousand)?"
+    r"(?<![\w.])([-+]?)\$?(\d[\d,]*(?:\.\d+)?)\s?(%|percent|k\b|K\b|M\b|million|thousand)?"
 )
 _SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6}
 
@@ -33,7 +33,11 @@ def numbers_in_data(value: object) -> Iterator[float]:
         yield float(value)
     elif isinstance(value, str):
         for match in _NUMBER.finditer(value):
-            yield float(match.group(1).replace(",", ""))
+            value_found = float(match.group(2).replace(",", ""))
+            # Text such as "a cut of 5%" gives the size but not the sign, so both are possible.
+            yield from {"-": (-value_found,), "+": (value_found,)}.get(
+                match.group(1), (value_found, -value_found)
+            )
     elif isinstance(value, dict):
         for item in value.values():
             yield from numbers_in_data(item)
@@ -44,16 +48,20 @@ def numbers_in_data(value: object) -> Iterator[float]:
 
 
 def unsupported_numbers(text: str, sources: Iterable[object]) -> list[str]:
-    """Numbers in ``text`` that match no source value after rounding, sign and % conversion."""
-    known = np.abs(np.fromiter((n for s in sources for n in numbers_in_data(s)), dtype=float))
+    """Numbers in ``text`` that match no source value after rounding and % conversion.
+
+    A number written with a sign must have that sign in the data. "Fell 5%" has none to check.
+    """
+    known = np.fromiter((n for s in sources for n in numbers_in_data(s)), dtype=float)
     missing = []
     for match in _NUMBER.finditer(_IGNORED.sub(" ", text)):
-        digits, unit = match.group(1), (match.group(2) or "").lower()
+        sign, digits, unit = match.group(1), match.group(2), (match.group(3) or "").lower()
         scale = _SCALE.get(unit, 1.0)
         value = float(digits.replace(",", "")) * scale
         decimals = len(digits.partition(".")[2])
         tolerance = 0.5 * 10.0**-decimals * scale * 1.02
         candidates = np.concatenate([known, known * 100]) if unit in ("%", "percent") else known
+        candidates = {"-": -candidates, "+": candidates}.get(sign, np.abs(candidates))
         if not (np.abs(candidates - value) <= tolerance).any():
             missing.append(match.group(0).strip())
     return missing

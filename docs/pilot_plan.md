@@ -5,7 +5,7 @@
 | Level | Meaning | Status |
 | --- | --- | --- |
 | 1. Demonstration-ready | Installs cleanly, runs end to end, is tested and documented | **Yes** |
-| 2. Research-validated | The benefit has held up in independent tests | **Partly.** Forecasts were tested on real sales. The pricing gain appeared in only [one of six sealed test markets](model_evaluation.md#4-unfamiliar-markets), and there only by saving needless price changes |
+| 2. Research-validated | The benefit has held up in independent tests | **Forecasts partly, pricing no.** Forecasts were tested on real sales. The pricing gain appeared in only [one of six sealed test markets](model_evaluation.md#4-unfamiliar-markets), and there only by saving needless price changes |
 | 3. Pilot-ready | Safe and useful in a real company under supervision | **In shadow mode only.** It may run beside the pricing team. It should not set prices yet |
 | 4. Production-ready | Can be relied on for daily decisions | **No.** It has no single sign-on, no record of real use and no evidence of real gain |
 
@@ -58,9 +58,9 @@ Old prices are in the approval export, so going back means loading one file.
 2. Check `health` of the forecast refresh.
 3. Review and decide on recommendations. Clear manual reviews first when costs have moved.
 4. Export the approved prices and load them into the company's own system. PricePilot never does this itself.
-5. Once a month: look at the realized gain of approved changes against similar unchanged products (`pricepilot query recommendation_performance`) and let finance reconcile the totals.
+5. Once a month: look at the realized gain of approved changes against similar unchanged products, next to the noise that is normal for the category (`pricepilot query recommendation_performance`), and let finance reconcile the totals.
 6. Once a quarter: retrain, and compare elasticities with the previous run.
 
 ## Why insist on a randomized test
 
-In the sealed test markets, PricePilot projected a gain in its first round and about 6% of it appeared. A before-and-after comparison would have hidden that, because season, costs and competitors move at the same time. A coin flip removes those explanations.
+In the sealed test markets, PricePilot projected a gain of $3,260 in its first round and lost $222. A before-and-after comparison would have hidden that, because season, costs and competitors move at the same time. A coin flip removes those explanations.

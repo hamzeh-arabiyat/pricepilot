@@ -9,7 +9,7 @@ The project models a fictional US distributor of automotive and motorcycle parts
 Distributors of this kind usually price with cost-plus rules and spreadsheets. That creates four problems:
 
 1. **Prices ignore demand.** The same markup is applied to a brake hose nobody shops around for and a tire everyone compares.
-2. **Cost changes reach prices late or not at all.** In the synthetic data, 122 products have costs that rose faster than their prices.
+2. **Cost changes reach prices late or not at all.** In the synthetic data, 122 products had a cost increase of more than 3% that their prices have passed on by less than half.
 3. **Competitor moves are noticed by accident.** The final week of the feed holds 270 notable competitor moves, and 192 of them need a person to look.
 4. **Nobody can say what a price change is worth.** Without an estimate of price sensitivity, every discussion is opinion.
 

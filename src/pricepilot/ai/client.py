@@ -38,6 +38,7 @@ class LiveResult[T: Answer]:
     model: str
     usage: Usage
     sources: list[str] = field(default_factory=list)
+    from_question: list[str] = field(default_factory=list)  # figures found only in the question
 
 
 def tool_definitions() -> list[dict]:
@@ -127,7 +128,8 @@ class ClaudeRunner:
                 invented = unsupported_numbers(answer.text(), gathered)
                 if not invented:
                     outcome = "ok"
-                    return LiveResult(answer, model, usage, list(dict.fromkeys(sources)))
+                    repeated = unsupported_numbers(answer.text(), gathered[1:])
+                    return LiveResult(answer, model, usage, list(dict.fromkeys(sources)), repeated)
                 logger.warning("ungrounded figures", extra={"figures": invented[:10]})
                 if corrected:
                     outcome = "ungrounded"

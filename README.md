@@ -37,20 +37,20 @@ It was tested on real sales data and in sealed markets it had never seen, where 
 | **PricePilot** | **+2.1%** | **-1.1%** | **-0.2%** |
 | *Same engine with perfect information* | *+4.2%* | *-1.5%* | *+0.4%* |
 
-Across five other markets from the same simulator the gain was +1.9% to +3.8%. The strategy "5% higher" looks best because simulated customers never leave for good. It is not advice.
+Of the +2.1%, 0.4 points come from making fewer price changes, at $5 each. Across five other markets from the same simulator the gain was +1.9% to +3.8%. The strategy "5% higher" looks best because simulated customers never leave for good. It is not advice.
 
 **2. In markets it had never seen, it mostly does not.** A separate AI agent that never saw the engine wrote six markets with different customer behavior, and they were sealed. The engine was frozen, then ran once.
 
-| Sealed market | PricePilot | Share of runs better | Cost-plus |
-| --- | ---: | ---: | ---: |
-| Settled local trade | -0.3% | 7% | -0.2% |
-| Garage accounts and walk-in customers | -0.3% | 40% | -0.3% |
-| Online price comparison | -0.2% | 40% | -0.4% |
-| Supply disruption and inflation | -0.1% | 33% | -0.9% |
-| Competing variants, new products, changing taste | -0.9% | 13% | -0.5% |
-| Slow-moving specialist parts | **+2.8%** | 100% | +1.0% |
+| Sealed market | PricePilot | Share of runs better | Cost-plus | No price changes |
+| --- | ---: | ---: | ---: | ---: |
+| Settled local trade | -0.3% | 7% | -0.2% | -0.1% |
+| Garage accounts and walk-in customers | -0.3% | 40% | -0.3% | -0.3% |
+| Online price comparison | -0.2% | 40% | -0.4% | -0.6% |
+| Supply disruption and inflation | -0.1% | 33% | -0.9% | +0.1% |
+| Competing variants, new products, changing taste | -0.9% | 13% | -0.5% | -0.2% |
+| Slow-moving specialist parts | **+2.8%** | 100% | +1.0% | +2.8% |
 
-It met the success rule set beforehand in one market of six. Even there the gain came from making 9 price changes instead of 805, not from better prices, and a frozen price list did just as well. About 6% of the gain it first projected appeared. The losses were small, because it changes few prices. This is why the [pilot plan](docs/pilot_plan.md) allows shadow mode only.
+It met the success rule set beforehand in one market of six. Even there the gain came from making 9 price changes instead of 805, not from better prices. Changing nothing was as good overall, and **none** of the gain it first projected appeared. The losses were small, because it changes few prices. This is why the [pilot plan](docs/pilot_plan.md) allows shadow mode only.
 
 **3. The parts were tested separately.**
 
@@ -120,7 +120,7 @@ flowchart LR
 1. **Elasticity.** Poisson regression with fixed effects, supplier cost as an instrument, and shrinkage for products with little price history. [Method](docs/econometric_methodology.md)
 2. **Forecast.** Seven models compared on time-ordered splits. A regularized Poisson regression did as well as XGBoost and is simpler, so it was chosen. [Method and real-data test](docs/forecasting.md)
 3. **Optimizer.** Tests about 40 prices per product under 200 versions of demand, within limits on price change, margin, competitor gap and total volume. It counts refunds, payment fees and the cost of changing a price. Weak evidence leaves the price alone or sends it to a person, so "keep the price" is the most common answer. [Method](docs/pricing_optimization.md)
-4. **Assistant.** Offline, fixed rules read the question, combine conditions, and ask back when it is unclear. No AI model is involved. With your own key it can use Claude, which may only call the same read-only functions, and every figure is checked against their results.
+4. **Assistant.** Offline, fixed rules read the question, combine conditions, and ask back when it is unclear. No AI model is involved. With your own key it can use Claude, which may only call the same read-only functions, and figures that are not in their results are rejected. A figure repeated from the question is marked as such.
 
 Models and optimizer code cannot import the simulator's hidden parameters. A test enforces it.
 

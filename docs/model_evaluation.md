@@ -58,7 +58,7 @@ These are simple averages over products. The [methodology](econometric_methodolo
 | **PricePilot** | +2.1% | +2.0% to +2.2% | -1.1% | -0.2% | 35.2% | 1.3% | 694 |
 | Perfect information | +4.2% | +4.1% to +4.3% | -1.5% | +0.4% | 35.6% | 1.3% | 786 |
 
-PricePilot sells slightly less and keeps more of each sales dollar: 27.1 cents of contribution, against 26.5 cents with existing pricing. It makes a fifth as many price changes. The cost of a change is not counted in this table.
+PricePilot sells slightly less and keeps more of each sales dollar: 27.1 cents of contribution, against 26.5 cents with existing pricing. It makes a fifth as many price changes. Contribution here is after $5 for each change, so part of the gain is saved work: without that cost PricePilot earns +1.7%, one elasticity +2.3%, and perfect information +3.8%.
 
 **Two simpler strategies beat it here.**
 
@@ -87,7 +87,7 @@ Stockout rate here is the share of product-region weeks with unmet demand.
 | No volume floor | +5.1% | +4.9% to +5.3% | -7.8% | +4.8% | One elasticity for all +4.3% |
 | Costs +15%, reviews done | **+0.8%** | +0.6% to +0.9% | +4.5% | +0.5% | **Cost-plus +1.2%** |
 
-Bold marks conditions in which a simpler strategy beat PricePilot. *Cost-plus and 5% higher* is left out of the last column, because it wins almost every row (+3.6% to +7.1%) by giving up 8% to 15% of units. The last eight rows break one of its assumptions or change a policy.
+Bold marks conditions in which a simpler strategy beat PricePilot. *Cost-plus and 5% higher* is left out of the last column, because it beats almost everything (+2.8% to +7.1%) by giving up 8% to 15% of units. The last eight rows break one of its assumptions or change a policy.
 
 ### Where PricePilot loses
 
@@ -100,7 +100,7 @@ Bold marks conditions in which a simpler strategy beat PricePilot. *Cost-plus an
 | Default, and reviewers restore usual margins at once | +0.8% | +4.5% | +1.2% | +1.1% |
 | Also no volume floor | +0.8% | +4.5% | +1.2% | +1.1% |
 
-Almost all of the loss comes from products that end up below cost with limits that contradict each other. They wait for a person and keep their old price in the simulation until someone acts. After a cost shock, clear the review queue first, or use cost-plus for the first weeks. Reproduce the table with `uv run --no-sync python scripts/cost_shock_limits.py`.
+Almost all of the loss comes from products that end up below cost with limits that contradict each other: the price that restores a margin is more than 10% away. They wait for a person and keep their old price in the simulation until someone acts. The review list now shows the largest permitted step for them, but nothing is changed without a decision, so these figures stay as they are. After a cost shock, clear the review queue first, or use cost-plus for the first weeks. Reproduce the table with `uv run --no-sync python scripts/cost_shock_limits.py`.
 
 **A volume floor is a real choice.** Tying the floor to starting prices instead of usual margins cuts the gain from +2.1% to +0.8%. Removing it raises the gain to +5.1% and loses 7.8% of units.
 
@@ -153,22 +153,40 @@ The fingerprint of the file was published before the run, and the engine was tag
 **What this means.**
 
 - PricePilot met the success rule in one market of six, and **not because of better prices**. The managers there changed 805 prices, at $5 each, and PricePilot changed 9. Without that cost its gain is +0.1%, better in only 53% of runs. A frozen price list did equally well.
-- Judged on prices alone, it beat the managers in none of the six.
-- In its first round it projected about $3,260 of extra contribution over the six markets. About $200 appeared, or 6%.
+- Judged on prices alone, it met the rule in none of the six.
+- **Doing nothing was at least as good.** A frozen price list beat PricePilot in three markets, was nearly equal in two and clearly worse in one. On average it earned +0.3% more than the managers, PricePilot +0.2%.
+- **None of the first projected gain appeared.** In its first round it projected $3,260 of extra contribution over the six markets. Measured the same way, after the cost of the changes, it lost $222. Before that cost it gained $199.
+- It could not tell products apart well enough (second table below).
 - The damage is small. Its limits and evidence tests keep it from changing much when it knows little.
 - After all costs it did better than cost-plus in four of the six, in one of them by almost nothing.
 - The managers in these markets already price sensibly. There is less to gain than in the project's own simulator, where the old rule leaves prices too low.
 
 The other measures that the protocol asks for:
 
-| Market | Price changes | Managers' changes | Contribution expected in the 13 weeks after | First projection | Appeared |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Settled local trade | 34 | 153 | 0.0% | $401 | -$11 |
-| Garage accounts and walk-in customers | 54 | 263 | +0.1% | $441 | $23 |
-| Online price comparison | 58 | 398 | -0.4% | $500 | $348 |
-| Supply disruption and inflation | 182 | 298 | -0.7% | $758 | $56 |
-| Competing variants, new products, changing taste | 47 | 258 | -0.4% | $1,147 | -$221 |
-| Slow-moving specialist parts | 9 | 805 | +0.4% | $12 | $3 |
+| Market | Price changes | Managers' changes | Contribution expected in the 13 weeks after | First projection | Appeared | The three catalogues |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Settled local trade | 34 | 153 | 0.0% | $401 | -$39 | -0.2%, -0.5%, -0.1% |
+| Garage accounts and walk-in customers | 54 | 263 | +0.1% | $441 | -$37 | -0.2%, 0.0%, -0.6% |
+| Online price comparison | 58 | 398 | -0.4% | $500 | $278 | -0.4%, +0.2%, -0.3% |
+| Supply disruption and inflation | 182 | 298 | -0.7% | $758 | -$137 | +0.4%, -0.4%, -0.3% |
+| Competing variants, new products, changing taste | 47 | 258 | -0.4% | $1,147 | -$278 | -0.6%, -0.1%, -1.9% |
+| Slow-moving specialist parts | 9 | 805 | +0.4% | $12 | -$8 | +2.6%, +3.2%, +2.7% |
+
+How well it estimated price sensitivity there, compared with a rank correlation of about 0.8 in the project's own simulator:
+
+| Market | True average | Estimated average | Rank correlation | Average error of a product | 95% intervals that hold the truth | Low reliability |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Settled local trade | -2.98 | -3.10 | 0.28 | 0.70 | 94% | 80% |
+| Garage accounts and walk-in customers | -2.38 | -2.90 | 0.11 | 0.81 | 90% | 62% |
+| Online price comparison | -2.68 | -2.87 | 0.26 | 0.97 | 82% | 50% |
+| Supply disruption and inflation | -3.08 | -2.41 | 0.36 | 0.91 | 79% | 52% |
+| Competing variants, new products, changing taste | -2.95 | -3.07 | 0.26 | 0.88 | 93% | 58% |
+| Slow-moving specialist parts | -2.45 | -2.73 | 0.35 | 0.77 | 95% | 73% |
+| **Average** | -2.75 | -2.85 | **0.27** | 0.84 | 89% | 63% |
+
+A rank correlation of 0.27 means the engine knew little about which products are more price sensitive than others. That is the likeliest reason why its price changes did not pay.
+
+**How far to trust this test.** The 15 runs of a market are three catalogues with five sequences of luck each, so they are not 15 independent tests. The last column above shows the catalogues apart. The true averages lie between -2.4 and -3.1, close to the engine's starting assumption of -2.62, so the average level was not a hard test. Git records the order of the steps, but its dates come from the author's own computer.
 
 The sealed markets are now public and retired. No setting was changed after the run, and any future claim needs a new sealed set. Full results: [docs/results/markets](results/markets).
 
@@ -191,4 +209,6 @@ Reviews in December 2026 found these mistakes in earlier published or frozen res
 | "A 13-week test" counted a single last week as a four-week block | The test now covers 12 weeks |
 | The volume floor counted a $7 filter like a $340 tire | Volume is now valued at today's prices |
 | The gain ignored refunds, payment fees and the cost of changing prices | Together with stricter evidence rules, the simulated gain fell from +3.3% to +2.1% |
+| The share of the projected gain that appeared in the sealed markets compared a projection after the cost of price changes with a result before it | 6% became none (-$222 of $3,260). Found by a separate review |
+| The text said that the cost of a price change was not counted in the main table, but it was | The gain is +2.1% with it and +1.7% without |
 | Return rates from the database were rounded down to zero for 991 of 1,000 products (integer division). Found by recalculating the SQL reports in Python | Contribution was overstated by about 7%, and the simulated gain fell from +2.15% to +2.09%. The unfamiliar markets do not use the database and are not affected |

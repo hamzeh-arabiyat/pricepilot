@@ -43,7 +43,7 @@ REQUIRED_COLUMNS = (
     "max_observed_price",
 )
 CANDIDATES_PER_PRODUCT = 41
-ENGINE_VERSION = 4  # raise when the logic changes, so stored batches are not reused
+ENGINE_VERSION = 5  # raise when the logic changes, so stored batches are not reused
 TARGET_WEEKS_OF_SUPPLY = 13
 EXCESS_STOCK_CHARGE = 0.10  # value lost per unit of excess stock carried, as a share of cost
 MATERIAL_MOVE = 0.01
@@ -163,10 +163,36 @@ def pass_through_prices(
         missing = np.fmin(missing, cost * (1 - current / reference))
     target = np.minimum(current + missing, bounds.high)
     if policy.round_to_price_points:
-        step = np.where(target < 20, 0.5, 1.0)  # round down, so the limits still hold
-        target = np.floor((target + 0.01) / step + 1e-9) * step - 0.01
+        target = _whole_price_points(target)  # round down, so the limits still hold
     valid = (missing >= policy.pass_through_trigger * (cost - missing)) & (target >= bounds.low)
     return np.where(valid & (target >= current * (1 + MATERIAL_MOVE)), target.round(2), np.nan)
+
+
+def _whole_price_points(price: np.ndarray, up: np.ndarray | bool = False) -> np.ndarray:
+    """Nearest .99 (or .49 below $20) price at or below ``price``, or at or above it if ``up``."""
+    step = np.where(price < 20, 0.5, 1.0)
+    steps = (price + 0.01) / step
+    return np.where(up, np.ceil(steps - 1e-9), np.floor(steps + 1e-9)) * step - 0.01
+
+
+def nearest_permitted_prices(
+    products: pd.DataFrame, bounds: PriceBounds, policy: PricingPolicy
+) -> np.ndarray:
+    """A first step for products whose limits contradict each other. NaN for all others.
+
+    Typical case: a product sells at a loss, and the price that restores the minimum margin is
+    further away than one change may go. The step goes as far towards it as the other limit
+    allows. It is only ever shown to a reviewer: the engine never proposes it by itself.
+    """
+    current = products["current_price"].to_numpy(dtype=float)
+    too_low = current < bounds.low
+    target = np.where(too_low, bounds.high, bounds.low)
+    if policy.round_to_price_points:
+        target = _whole_price_points(target, up=~too_low)
+    helps = np.where(too_low, target > current, target < current)
+    material = np.abs(target / current - 1) >= MATERIAL_MOVE
+    usable = (bounds.low > bounds.high) & helps & material & (target > 0)
+    return np.where(usable, target.round(2), np.nan)
 
 
 def _objective_score(
@@ -233,9 +259,11 @@ def optimize_prices(
 
     bounds = price_bounds(products, policy)
     prices, allowed = _candidate_prices(current, bounds, policy, n_candidates)
-    # The last column is the cost pass-through price. Only the fallback below may choose it.
+    # The last column is the cost pass-through price, which only the fallback below may choose, or
+    # the first step shown to a reviewer when the limits contradict each other. Never both.
     pass_through = pass_through_prices(products, bounds, policy)
-    prices = np.column_stack([prices, np.where(np.isnan(pass_through), current, pass_through)])
+    extra = np.fmax(pass_through, nearest_permitted_prices(products, bounds, policy))
+    prices = np.column_stack([prices, np.where(np.isnan(extra), current, extra)])
     allowed = np.column_stack([allowed, np.zeros(len(products), dtype=bool)])
     slopes, level = draw_parameters(
         products["elasticity"].to_numpy(dtype=float),
@@ -271,7 +299,7 @@ def optimize_prices(
     rows = np.arange(len(products))
     best_alone = np.where(allowed, gain, -np.inf).argmax(axis=1)
     reasons = _review_reasons(
-        products, policy, feasible, must_move, unit_margin[:, 0] < 0, gate, best_alone
+        products, policy, bounds, feasible, must_move, unit_margin[:, 0] < 0, gate, best_alone
     )
     flagged = np.array([bool(r) for r in reasons])
     wants_change = gate.worthwhile[rows, best_alone] & gate.material[rows, best_alone]
@@ -307,6 +335,7 @@ def optimize_prices(
     )
     limited = choice != unlimited
     choice = np.where(escalated, best_alone, choice)
+    choice = np.where(feasible, choice, prices.shape[1] - 1)
     chosen_delta = delta[rows, choice]
     chosen_price = prices[rows, choice]
     result = pd.DataFrame(
@@ -483,6 +512,7 @@ def _decide(
 def _review_reasons(
     products: pd.DataFrame,
     policy: PricingPolicy,
+    bounds: PriceBounds,
     feasible: np.ndarray,
     must_move: np.ndarray,
     below_cost: np.ndarray,
@@ -495,7 +525,11 @@ def _review_reasons(
     for i, best in enumerate(best_alone):
         reasons = []
         if not feasible[i]:
-            reasons.append("pricing constraints conflict, so no price satisfies all of them")
+            reasons.append(
+                "pricing constraints conflict, so no price satisfies all of them "
+                f"({bounds.low_rule[i]}: at least ${bounds.low[i]:,.2f}, "
+                f"{bounds.high_rule[i]}: at most ${bounds.high[i]:,.2f})"
+            )
         if quality.iat[i]:
             reasons.append(quality.iat[i])
         if products["reliability"].iat[i] == "low":

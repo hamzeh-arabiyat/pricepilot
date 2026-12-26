@@ -87,8 +87,49 @@ def test_negative_margin_product_escalates_when_floor_is_unreachable(optimizer_i
     row = optimize_prices(losing, PricingPolicy()).iloc[0]
     assert row["current_margin_pct"] < 0
     assert row["action"] == "manual_review"
-    assert row["recommended_price"] == row["current_price"]
     assert "constraints conflict" in row["rationale"]
+    # The reviewer sees the largest step the change limit allows, never an empty suggestion.
+    assert row["current_price"] * 1.08 < row["recommended_price"] <= row["current_price"] * 1.10
+    assert row["binding_constraints"] == ["maximum increase"]
+    assert "Raising price" in row["rationale"]
+
+
+def test_a_conflict_without_a_useful_step_says_so(optimizer_inputs) -> None:
+    """Today's price already sits at the ceiling, and that is below what the margin needs."""
+    stuck = optimizer_inputs.assign(
+        unit_cost=[130.0, 55.0, 55.0, 5.5],
+        price_ceiling=[optimizer_inputs["current_price"].iloc[0], np.nan, np.nan, np.nan],
+    )
+    row = optimize_prices(stuck, PricingPolicy()).iloc[0]
+    assert row["action"] == "manual_review"
+    assert row["recommended_price"] == row["current_price"]
+    assert "No permitted price change would help" in row["rationale"]
+
+
+def test_a_price_far_above_its_ceiling_is_stepped_down(optimizer_inputs) -> None:
+    ceiling = optimizer_inputs["current_price"].iloc[0] * 0.7
+    out = optimize_prices(
+        optimizer_inputs.assign(price_ceiling=[ceiling, np.nan, np.nan, np.nan]), PricingPolicy()
+    )
+    row = out.iloc[0]
+    assert row["action"] == "manual_review"
+    assert row["current_price"] * 0.9 <= row["recommended_price"] < row["current_price"]
+
+
+def test_suggestions_for_conflicts_do_not_change_other_prices(optimizer_inputs) -> None:
+    """A suggestion is for the reviewer only. It must not use up the shared volume limit."""
+    losing = optimizer_inputs.assign(unit_cost=[130.0, 55.0, 55.0, 5.5])
+    blocked = losing.assign(price_ceiling=[losing["current_price"].iloc[0], *[np.nan] * 3])
+    with_step, without = (optimize_prices(x, PricingPolicy()) for x in (losing, blocked))
+    assert with_step["recommended_price"][0] != without["recommended_price"][0]
+    assert with_step["recommended_price"][1:].equals(without["recommended_price"][1:])
+
+
+def test_confidence_of_a_held_price_is_the_quality_of_its_evidence(optimizer_inputs) -> None:
+    out = optimize_prices(optimizer_inputs, PricingPolicy(max_price_changes=0))
+    held = out["action"] == "maintain"
+    assert held.any()
+    assert (out["confidence"][held] == optimizer_inputs["reliability"][held]).all()
 
 
 def test_margin_floor_forces_a_reachable_increase(optimizer_inputs) -> None:

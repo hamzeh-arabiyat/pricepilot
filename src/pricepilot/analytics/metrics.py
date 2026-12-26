@@ -31,8 +31,8 @@ METRIC_DEFINITIONS: dict[str, str] = {
 # Shown wherever a projected gain is. A test compares it with docs/results/markets/holdout_v4.
 EVIDENCE_NOTE = (
     "In six unfamiliar test markets the engine beat the present managers in only one, and there by "
-    "making fewer price changes. About 6% of its first projected gain appeared. Treat projected "
-    "gains as ideas to test."
+    "making fewer price changes. None of its first projected gain appeared. Treat projected gains "
+    "as ideas to test."
 )
 
 ADDITIVE = ("revenue", "gross_profit", "contribution", "units", "orders")

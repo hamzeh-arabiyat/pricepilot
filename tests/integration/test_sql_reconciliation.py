@@ -5,6 +5,7 @@ Nothing here reads a view: every number starts from the tables that were loaded.
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -187,6 +188,16 @@ def test_measured_gain_of_an_approved_change(trained) -> None:
             "JOIN products p USING (product_id) WHERE p.sku = :sku GROUP BY 1",
             {"sku": row["sku"]},
         )
+        held = read_sql(
+            connection,
+            "SELECT w.product_id, w.week_start, w.contribution AS c FROM mv_product_week w "
+            "JOIN products p USING (product_id) JOIN categories k USING (category_id) "
+            "JOIN pricing_recommendations r USING (product_id) "
+            "WHERE k.category_name = :category AND r.status IN ('no_action', 'rejected') "
+            "AND r.batch_key = (SELECT batch_key FROM pricing_recommendations "
+            "WHERE status = 'approved')",
+            {"category": row["category_name"]},
+        )
         change.rollback()
     first = row["first_week"]
     days = pd.to_datetime(weekly["week_start"]) - pd.Timestamp(first)
@@ -196,3 +207,17 @@ def test_measured_gain_of_an_approved_change(trained) -> None:
     assert row["measured_gain"] == pytest.approx(
         after - before * (1 + row["held_products_change"]), abs=0.01
     )
+    days = (pd.to_datetime(held["week_start"]) - pd.Timestamp(first)).dt.days
+    sums = pd.DataFrame(
+        {
+            "before": held[days.between(-28, -7)].groupby("product_id")["c"].sum(),
+            "after": held[days.between(0, 21)].groupby("product_id")["c"].sum(),
+        }
+    ).fillna(0)
+    assert row["held_products_change"] == pytest.approx(
+        sums["after"].sum() / sums["before"].sum() - 1, abs=1e-6
+    )
+    sums = sums[sums["before"] > 0]
+    change = sums["after"] / sums["before"]
+    spread = np.sqrt(np.cov(change, aweights=sums["before"], ddof=0))
+    assert row["typical_noise"] == pytest.approx(abs(before) * spread, rel=1e-4)
