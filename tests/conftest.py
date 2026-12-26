@@ -73,6 +73,32 @@ def panel(engine: Engine) -> pd.DataFrame:
     return load_panel(engine)
 
 
+@pytest.fixture(scope="session")
+def models_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("artifacts") / "models"
+
+
+@pytest.fixture(scope="session")
+def trained(engine: Engine, models_dir: Path) -> Engine:
+    """Database with trained models, a fresh competitor feed, alerts and one batch."""
+    from pricepilot.services import monitoring
+    from pricepilot.services.recommendations import generate_recommendations
+    from pricepilot.services.training import train_models
+
+    train_models(engine, models_dir)
+    monitoring.refresh_competitor_prices(engine, seed=1)
+    monitoring.detect_competitor_alerts(engine)
+    generate_recommendations(engine, actor="test")
+    return engine
+
+
+@pytest.fixture(scope="session")
+def store(trained: Engine):
+    from pricepilot.services.store import PostgresStore
+
+    return PostgresStore(trained)
+
+
 @pytest.fixture
 def optimizer_inputs() -> pd.DataFrame:
     """Four hand-checkable products. Optimal unconstrained price = cost * e / (1 + e)."""

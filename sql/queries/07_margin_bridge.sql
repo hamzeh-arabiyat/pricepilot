@@ -31,8 +31,8 @@ SELECT c.category_name,
        100 * SUM(w1 * (c0 / p0 - c0 / p1)) AS price_effect_pp,
        100 * SUM(w1 * (c0 - c1) / p1) AS cost_effect_pp,
        100 * SUM((w1 - w0) * ((1 - c0 / p0) - margin0)) AS mix_effect_pp,
-       100 * MAX(margin0) AS total_margin_prior_pct,
-       100 * MAX(margin1) AS total_margin_current_pct
+       MAX(margin0) AS total_margin_prior_pct,
+       MAX(margin1) AS total_margin_current_pct
 FROM rates
 JOIN products USING (product_id)
 JOIN categories c USING (category_id)

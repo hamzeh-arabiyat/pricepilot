@@ -45,7 +45,7 @@ def business_queries() -> dict[str, BusinessQuery]:
 
 def _numeric(frame: pd.DataFrame) -> pd.DataFrame:
     """Convert Decimal columns (NUMERIC) to float for analysis."""
-    for column in frame.select_dtypes(include="object").columns:
+    for column in [c for c in frame.columns if frame[c].dtype == object]:
         first = frame[column].dropna()
         if len(first) and isinstance(first.iloc[0], Decimal):
             frame[column] = frame[column].astype(float)

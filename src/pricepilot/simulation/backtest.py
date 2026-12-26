@@ -48,6 +48,9 @@ class Scenario:
     elasticity_belief_factor: float = 1.0
     demand_form: str = "constant elasticity"
     competitor_reaction: float = 0.0  # share of our price moves that rivals copy
+    # Policy check: "starting prices" measures the volume floor against the day PricePilot
+    # took over, "each cycle" against the latest prices, "off" removes it.
+    volume_floor: str = "starting prices"
 
 
 SCENARIOS: tuple[Scenario, ...] = (
@@ -65,6 +68,8 @@ ROBUSTNESS: tuple[Scenario, ...] = (
     Scenario("True demand is linear", demand_form="linear"),
     Scenario("True demand is kinked at rivals' price", demand_form="kinked"),
     Scenario("Rivals copy half of our moves", competitor_reaction=0.5),
+    Scenario("Volume floor reset each cycle", volume_floor="each cycle"),
+    Scenario("No volume floor", volume_floor="off"),
 )
 SEASONAL_CATEGORIES = (4, 6, 9, 10)  # batteries, motorcycle, tires, cooling
 
@@ -360,11 +365,14 @@ def _decision(
             * (price / model.forecast_price) ** elasticity
             * (rival / model.forecast_competitor) ** model.cross_elasticity
         )
+    if scenario.volume_floor == "off":
+        policy = policy.model_copy(update={"min_portfolio_volume": None})
+    anchored = scenario.volume_floor == "starting prices"
     stock, orders = on_hand.sum(axis=1), on_order.sum(axis=1)
     lead = env.products["lead_time_weeks"] + scenario.extra_lead_weeks
     products = env.products.assign(
         current_price=price,
-        reference_price=market.list_price[:, env.start - 1],
+        reference_price=market.list_price[:, env.start - 1] if anchored else price,
         unit_cost=cost,
         price_realization=env.realization,
         competitor_avg_price=rival,

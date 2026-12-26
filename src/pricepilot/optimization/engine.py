@@ -13,8 +13,15 @@ import numpy as np
 import pandas as pd
 
 from pricepilot.optimization.demand_response import draw_parameters, expected_units
+from pricepilot.optimization.explanations import (
+    PriceBounds,
+    binding_constraints,
+    confidence_label,
+    rationale,
+    risk_label,
+)
 from pricepilot.optimization.policy import Objective, PricingPolicy
-from pricepilot.optimization.portfolio import select_portfolio
+from pricepilot.optimization.portfolio import InfeasiblePortfolioError, select_portfolio
 
 REQUIRED_COLUMNS = (
     "product_id",
@@ -33,19 +40,10 @@ REQUIRED_COLUMNS = (
     "max_observed_price",
 )
 CANDIDATES_PER_PRODUCT = 41
+ENGINE_VERSION = 2  # raise when the logic changes, so stored batches are not reused
 TARGET_WEEKS_OF_SUPPLY = 13
 EXCESS_STOCK_CHARGE = 0.10  # value lost per unit of excess stock carried, as a share of cost
 MATERIAL_MOVE = 0.01
-
-
-@dataclass(frozen=True)
-class PriceBounds:
-    """Feasible interval per product and which rule sets each end."""
-
-    low: np.ndarray
-    high: np.ndarray
-    low_rule: np.ndarray
-    high_rule: np.ndarray
 
 
 def to_price_points(price: np.ndarray) -> np.ndarray:
@@ -213,13 +211,22 @@ def optimize_prices(
         allowed &= profit >= np.minimum(floor, profit[:, [0]])
 
     feasible = allowed.any(axis=1)
-    selectable = allowed.copy()
-    selectable[~feasible, 0] = True  # nothing is feasible: hold the price and escalate
-    minimum_units = _minimum_units(products, policy, units[:, 0])
-    choice = select_portfolio(
-        np.where(selectable, gain, 0.0), units, selectable, policy.max_price_changes, minimum_units
-    )
+    must_move = feasible & ~allowed[:, 0]  # the current price breaks a guardrail
+    gate = _evidence_gate(policy, ratio, delta, score)
     rows = np.arange(len(products))
+    best_alone = np.where(allowed, gain, -np.inf).argmax(axis=1)
+    reasons = _review_reasons(
+        products, policy, feasible, must_move, unit_margin[:, 0] < 0, gate, best_alone
+    )
+    flagged = np.array([bool(r) for r in reasons])
+    wants_change = gate.worthwhile[rows, best_alone] & gate.material[rows, best_alone]
+    escalated = flagged & (wants_change | must_move | ~feasible)
+
+    # Flagged products stay at their current price while the portfolio limits are solved, so
+    # the limits hold for the changes actually proposed, not for ones a person may reject.
+    standalone = np.where(must_move[:, None], allowed, allowed & gate.passed)
+    choice = _solve_portfolio(products, policy, gain, units, allowed, standalone, flagged)
+    choice = np.where(escalated, best_alone, choice)
     chosen_delta = delta[rows, choice]
     chosen_price = prices[rows, choice]
     result = pd.DataFrame(
@@ -248,8 +255,67 @@ def optimize_prices(
             "probability_of_gain": (chosen_delta > 0).mean(axis=1),
         }
     )
-    objective_gain = score[rows, choice] - score[:, 0]
-    return _decide(result, products, policy, bounds, feasible, allowed[:, 0], objective_gain)
+    return _decide(result, products, policy, bounds, choice != 0, escalated, reasons)
+
+
+@dataclass(frozen=True)
+class EvidenceGate:
+    """Which candidates are justified on their own merits (products x candidates)."""
+
+    material: np.ndarray
+    worthwhile: np.ndarray
+    likely: np.ndarray
+
+    @property
+    def passed(self) -> np.ndarray:
+        gate = self.material & self.worthwhile & self.likely
+        gate[:, 0] = True  # keeping the current price needs no evidence
+        return gate
+
+
+def _evidence_gate(
+    policy: PricingPolicy, ratio: np.ndarray, delta: np.ndarray, score: np.ndarray
+) -> EvidenceGate:
+    """Test every candidate for a material move, a large enough gain and good enough odds."""
+    material = np.abs(ratio - 1) >= MATERIAL_MOVE
+    if policy.objective is not Objective.PROFIT:
+        # These objectives give up some profit on purpose. profit_tolerance limits how much.
+        return EvidenceGate(material, score > score[:, [0]], np.ones_like(material))
+    threshold = policy.min_gain_pct * np.maximum(np.abs(score[:, [0]]), 1.0)
+    likely = (delta > 0).mean(axis=2) >= policy.min_probability_of_gain
+    return EvidenceGate(material, delta.mean(axis=2) >= threshold, likely)
+
+
+def _solve_portfolio(
+    products: pd.DataFrame,
+    policy: PricingPolicy,
+    gain: np.ndarray,
+    units: np.ndarray,
+    allowed: np.ndarray,
+    standalone: np.ndarray,
+    held: np.ndarray,
+) -> np.ndarray:
+    """Pick one price per product under the shared limits.
+
+    Only changes that stand on their own evidence are used at first. If they cannot meet the
+    limits, any permitted price may be used, because a portfolio limit is a hard constraint.
+    """
+    minimum_units = _minimum_units(products, policy, units[:, 0])
+    for candidates in (standalone, allowed):
+        selectable = candidates & ~held[:, None]
+        selectable[held, 0] = True
+        try:
+            return select_portfolio(
+                np.where(selectable, gain, 0.0),
+                units,
+                selectable,
+                policy.max_price_changes,
+                minimum_units,
+            )
+        except InfeasiblePortfolioError:
+            if candidates is allowed:
+                raise
+    raise AssertionError("unreachable")
 
 
 def _minimum_units(
@@ -273,41 +339,25 @@ def _decide(
     products: pd.DataFrame,
     policy: PricingPolicy,
     bounds: PriceBounds,
-    feasible: np.ndarray,
-    current_allowed: np.ndarray,
-    objective_gain: np.ndarray,
+    changed: np.ndarray,
+    escalated: np.ndarray,
+    reasons: list[list[str]],
 ) -> pd.DataFrame:
-    """Turn the numerical optimum into an action, with reasons, confidence and risk."""
-    quality = products.get("data_quality_flag", pd.Series("", index=products.index)).fillna("")
-    decisions = []
-    for i, row in enumerate(result.itertuples(index=False)):
-        reliability = products["reliability"].iat[i]
-        reasons = _review_reasons(
-            row, reliability, quality.iat[i], bool(feasible[i]), bool(current_allowed[i]), policy
-        )
-        moved = abs(row.price_change_pct) >= MATERIAL_MOVE
-        threshold = policy.min_gain_pct * max(abs(row.current_profit), 1.0)
-        if policy.objective is Objective.PROFIT:
-            worthwhile = row.profit_impact >= threshold
-        else:
-            worthwhile = objective_gain[i] > 0
-        must_move = not current_allowed[i]
-        if reasons and (moved or not feasible[i]) and (worthwhile or must_move):
-            action = "manual_review"
-        elif moved and (worthwhile or must_move):
-            action = "increase" if row.price_change_pct > 0 else "decrease"
-        else:
-            action = "maintain"
-        decisions.append(
-            {
-                "action": action,
-                "confidence": _confidence(row, reliability),
-                "risk": _risk(row, reliability),
-                "binding_constraints": _binding(row, i, bounds),
-                "review_reasons": reasons if action == "manual_review" else [],
-            }
-        )
-    result = pd.concat([result, pd.DataFrame(decisions, index=result.index)], axis=1)
+    """Label each choice with an action, confidence, risk and rationale."""
+    direction = np.where(result["price_change_pct"] > 0, "increase", "decrease")
+    result["action"] = np.where(
+        escalated, "manual_review", np.where(changed, direction, "maintain")
+    )
+    details = [
+        {
+            "confidence": confidence_label(row, products["reliability"].iat[i]),
+            "risk": risk_label(row, products["reliability"].iat[i]),
+            "binding_constraints": binding_constraints(row, i, bounds),
+            "review_reasons": reasons[i] if escalated[i] else [],
+        }
+        for i, row in enumerate(result.itertuples(index=False))
+    ]
+    result = pd.concat([result, pd.DataFrame(details, index=result.index)], axis=1)
 
     hold = result["action"] == "maintain"
     result.loc[hold, "recommended_price"] = result["current_price"]
@@ -322,83 +372,38 @@ def _decide(
         "probability_of_gain",
     ]
     result.loc[hold, zero_columns] = 0.0
-    result["rationale"] = [_rationale(r, policy) for r in result.itertuples(index=False)]
+    result["rationale"] = [rationale(r, policy) for r in result.itertuples(index=False)]
     result["status"] = np.where(hold, "no_action", "pending")
     return result
 
 
 def _review_reasons(
-    row, reliability: str, quality: str, feasible: bool, current_allowed: bool, policy
-) -> list[str]:
-    reasons = []
-    if not feasible:
-        reasons.append("pricing constraints conflict, so no price satisfies all of them")
-    if quality:
-        reasons.append(quality)
-    if reliability == "low":
-        reasons.append("the elasticity estimate is unreliable")
-    if row.current_margin_pct < 0:
-        reasons.append("the product currently sells below cost")
-    # Other objectives give up some profit on purpose; profit_tolerance already limits how much.
-    needs_profit = policy.objective is Objective.PROFIT and current_allowed and feasible
-    if needs_profit and row.probability_of_gain < policy.min_probability_of_gain:
-        reasons.append(
-            f"the chance of a profit gain ({row.probability_of_gain:.0%}) is below the "
-            f"{policy.min_probability_of_gain:.0%} threshold"
-        )
-    return reasons
-
-
-def _confidence(row, reliability: str) -> str:
-    if reliability == "low" or row.probability_of_gain < 0.70:
-        return "low"
-    if reliability == "high" and row.probability_of_gain >= 0.85:
-        return "high"
-    return "medium"
-
-
-def _risk(row, reliability: str) -> str:
-    downside = -row.profit_impact_low / max(abs(row.current_profit), 1.0)
-    if downside > 0.08 or reliability == "low":
-        return "high"
-    if downside > 0.03 or abs(row.price_change_pct) > 0.07:
-        return "medium"
-    return "low"
-
-
-def _binding(row, i: int, bounds: PriceBounds) -> list[str]:
-    """Constraints that stop the price from moving further."""
-    slack = max(0.012 * row.current_price, 0.51)
-    if row.price_change_pct > 0 and bounds.high[i] - row.recommended_price < slack:
-        return [str(bounds.high_rule[i])]
-    if row.price_change_pct < 0 and row.recommended_price - bounds.low[i] < slack:
-        return [str(bounds.low_rule[i])]
-    return []
-
-
-def _rationale(row, policy: PricingPolicy) -> str:
-    """One plain-English paragraph assembled only from computed fields."""
-    index = (
-        f"Price is {row.current_price / row.competitor_avg_price - 1:+.0%} against competitors. "
-        if row.competitor_avg_price == row.competitor_avg_price
-        else "No current competitor price. "
-    )
-    if row.action == "maintain":
-        return (
-            f"Hold at ${row.current_price:,.2f}. {index}No permitted change offers a large "
-            "enough expected gain to justify acting."
-        )
-    direction = "Raising" if row.price_change_pct > 0 else "Cutting"
-    volume = row.projected_demand / row.current_demand - 1 if row.current_demand > 0 else 0.0
-    text = (
-        f"{direction} price {abs(row.price_change_pct):.1%} to ${row.recommended_price:,.2f} is "
-        f"expected to change units by {volume:+.1%} and contribution by "
-        f"${row.profit_impact:+,.0f} over {policy.horizon_weeks} weeks "
-        f"(90% range ${row.profit_impact_low:+,.0f} to ${row.profit_impact_high:+,.0f}), using an "
-        f"elasticity of {row.elasticity:.2f}. {index}"
-    )
-    if row.binding_constraints:
-        text += f"Limited by: {', '.join(row.binding_constraints)}. "
-    if row.review_reasons:
-        text = f"Manual review: {'; '.join(row.review_reasons)}. Indicative only: {text}"
-    return text.strip()
+    products: pd.DataFrame,
+    policy: PricingPolicy,
+    feasible: np.ndarray,
+    must_move: np.ndarray,
+    below_cost: np.ndarray,
+    gate: EvidenceGate,
+    best_alone: np.ndarray,
+) -> list[list[str]]:
+    """Why a person, not the engine, should decide on each product (empty when automatic)."""
+    quality = products.get("data_quality_flag", pd.Series("", index=products.index)).fillna("")
+    found = []
+    for i, best in enumerate(best_alone):
+        reasons = []
+        if not feasible[i]:
+            reasons.append("pricing constraints conflict, so no price satisfies all of them")
+        if quality.iat[i]:
+            reasons.append(quality.iat[i])
+        if products["reliability"].iat[i] == "low":
+            reasons.append("the elasticity estimate is unreliable")
+        if below_cost[i]:
+            reasons.append("the product currently sells below cost")
+        attractive = gate.worthwhile[i, best] and gate.material[i, best]
+        if feasible[i] and not must_move[i] and attractive and not gate.likely[i, best]:
+            reasons.append(
+                "the chance of a profit gain is below the "
+                f"{policy.min_probability_of_gain:.0%} threshold"
+            )
+        found.append(reasons)
+    return found

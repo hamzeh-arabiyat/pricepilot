@@ -12,6 +12,7 @@ from sqlalchemy import Engine, insert, select, text, update
 from pricepilot.data.ingest import upsert
 from pricepilot.database.models import PricingRecommendation, RecommendationHistory
 from pricepilot.optimization import PricingPolicy, optimize_prices
+from pricepilot.optimization.engine import ENGINE_VERSION
 from pricepilot.services.store import PostgresStore, latest_run, load_optimizer_inputs
 
 logger = logging.getLogger(__name__)
@@ -33,7 +34,7 @@ class InvalidTransitionError(ValueError):
 
 def batch_key(policy: PricingPolicy, as_of: date, feed_date: date, run_ids: list[int]) -> str:
     """Identical inputs and policy give the same key, so a retried workflow is a no-op."""
-    raw = f"{policy.model_dump_json()}|{as_of}|{feed_date}|{run_ids}"
+    raw = f"v{ENGINE_VERSION}|{policy.model_dump_json()}|{as_of}|{feed_date}|{run_ids}"
     return f"{as_of}-{hashlib.sha256(raw.encode()).hexdigest()[:16]}"
 
 

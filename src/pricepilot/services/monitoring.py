@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import logging
+from datetime import date
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import Engine, func
+from sqlalchemy import Connection, Engine, func, text
 from sqlalchemy.dialects.postgresql import insert
 
 from pricepilot.data.ingest import upsert
@@ -106,7 +107,10 @@ def detect_competitor_alerts(engine: Engine) -> dict[str, object]:
     """
     store = PostgresStore(engine)
     moves = store.load("competitor_price_moves")
+    latest = store.load("business_date")["last_feed_date"].iloc[0]
     if moves.empty:
+        with engine.begin() as connection:
+            _remove_outdated_alerts(connection, latest, moves)
         return {"alerts": 0, "needs_review": 0, "estimated_weekly_revenue_impact": 0.0}
     elasticities = store.load("elasticities").set_index("product_id")["cross_elasticity"]
     cross = moves["product_id"].map(elasticities).fillna(0.0)
@@ -130,11 +134,34 @@ def detect_competitor_alerts(engine: Engine) -> dict[str, object]:
             alerts,
             conflict=["product_id", "competitor_id", "observed_date"],
         )
+        _remove_outdated_alerts(connection, latest, moves)
     return {
         "alerts": len(alerts),
         "needs_review": int(needs_review.sum()),
         "estimated_weekly_revenue_impact": float(impact.sum()),
     }
+
+
+def _remove_outdated_alerts(connection: Connection, day: date, moves: pd.DataFrame) -> None:
+    """Drop alerts that a corrected feed for the same day no longer supports."""
+    connection.execute(
+        text(
+            """
+            DELETE FROM competitor_alerts a
+            WHERE a.observed_date = :day AND NOT EXISTS (
+                SELECT 1
+                FROM unnest(CAST(:products AS int[]), CAST(:competitors AS int[]))
+                    AS kept (product_id, competitor_id)
+                WHERE (kept.product_id, kept.competitor_id) = (a.product_id, a.competitor_id)
+            )
+            """
+        ),
+        {
+            "day": day,
+            "products": moves["product_id"].tolist(),
+            "competitors": moves["competitor_id"].tolist(),
+        },
+    )
 
 
 def log_workflow_run(

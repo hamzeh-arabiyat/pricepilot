@@ -165,6 +165,37 @@ def test_portfolio_volume_floor(optimizer_inputs) -> None:
     assert held["profit_impact"].sum() <= free["profit_impact"].sum() + 1e-6
 
 
+def test_volume_floor_holds_for_the_changes_actually_proposed(rng) -> None:
+    """Regression: an evidence check once cancelled the cuts that kept volume above the floor."""
+    n = 300
+    price = rng.uniform(20, 300, n)
+    products = pd.DataFrame(
+        {
+            "product_id": np.arange(n),
+            "current_price": price,
+            "unit_cost": price * rng.uniform(0.5, 0.75, n),
+            "variable_cost": price * 0.04,
+            "price_realization": 0.95,
+            "competitor_avg_price": price * rng.uniform(0.95, 1.2, n),
+            "elasticity": rng.uniform(-3.5, -1.3, n),
+            "std_error": rng.uniform(0.2, 0.8, n),
+            "reliability": rng.choice(["high", "medium", "low"], n, p=[0.4, 0.45, 0.15]),
+            "base_units": rng.uniform(5, 200, n),
+            "available_units": 1e6,
+            "demand_error": 0.2,
+            "min_observed_price": price * 0.85,
+            "max_observed_price": price * 1.1,
+        }
+    )
+    out = optimize_prices(products, PricingPolicy(min_portfolio_volume=0.97))
+    proposed = out[out["action"].isin(["increase", "decrease"])]
+    lost = (proposed["current_demand"] - proposed["projected_demand"]).sum()
+    assert len(proposed) > 20
+    assert lost <= 0.03 * out["current_demand"].sum() + 1e-6
+    assert (proposed["profit_impact"] > 0).all()
+    assert (proposed["probability_of_gain"] >= 0.70).all()
+
+
 def test_volume_floor_can_be_anchored_to_a_reference_price(optimizer_inputs) -> None:
     """After an earlier increase, the anchored floor must win back volume."""
     raised = optimizer_inputs.assign(reference_price=optimizer_inputs["current_price"] / 1.1)

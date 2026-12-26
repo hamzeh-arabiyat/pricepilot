@@ -50,6 +50,8 @@ def upsert(
     if unknown:
         raise ValueError(f"unknown columns for {table_name}: {sorted(unknown)}")
     keys = conflict or [c.name for c in table.primary_key]
+    if set(keys) <= set(columns):  # a repeated key in one file: the last row wins
+        frame = frame.drop_duplicates(keys, keep="last")
     column_list = ", ".join(columns)
     updates = ", ".join(f"{c} = EXCLUDED.{c}" for c in columns if c not in keys)
     staging = f"staging_{table_name}"

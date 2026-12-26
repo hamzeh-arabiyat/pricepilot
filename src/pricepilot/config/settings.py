@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     ai_max_output_tokens: int = 8000
     ai_max_tool_rounds: int = 5
     ai_daily_budget_usd: float = 1.00
+    ai_requests_per_minute: int = 10
     anthropic_api_key: SecretStr | None = Field(default=None, validation_alias="ANTHROPIC_API_KEY")
 
     @property
