@@ -14,6 +14,8 @@ Install uv, then open a new terminal:
 winget install astral-sh.uv
 ```
 
+Keep the project in a short folder such as `C:\dev\pricepilot`. Windows cannot load some libraries from a very long path, and `setup` stops with a message if yours is too long.
+
 From the project folder:
 
 ```powershell

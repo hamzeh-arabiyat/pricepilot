@@ -26,6 +26,14 @@ if ($Task -notin "help", "docker", "clean" -and -not (Get-Command uv -ErrorActio
     exit 1
 }
 
+# Windows cannot load a library whose full path is longer than 260 characters.
+$folder = (Get-Location).Path
+if ($Task -eq "setup" -and $folder.Length -gt 120) {
+    Write-Host "This folder's path is too long for some Windows libraries ($($folder.Length) characters)."
+    Write-Host "Put the project in a short folder such as C:\dev\pricepilot and run setup there."
+    exit 1
+}
+
 switch ($Task) {
     "help" { Write-Host "Tasks: setup demo full run train optimize evaluate report snapshot test lint format screenshots docker clean" }
     "setup" { Invoke-Step "uv" @("sync", "--frozen", "--extra", "embedded") }
