@@ -186,7 +186,7 @@ How well it estimated price sensitivity there, compared with a rank correlation 
 
 A rank correlation of 0.27 means the engine knew little about which products are more price sensitive than others. That is the likeliest reason why its price changes did not pay.
 
-**How far to trust this test.** The 15 runs of a market are three catalogues with five sequences of luck each, so they are not 15 independent tests. The last column above shows the catalogues apart. The true averages lie between -2.4 and -3.1, close to the engine's starting assumption of -2.62, so the average level was not a hard test. Git records the order of the steps, but its dates come from the author's own computer.
+**How far to trust this test.** The 15 runs of a market are three catalogues with five sequences of luck each, so they are not 15 independent tests. The last column above shows the catalogues apart. The true averages lie between -2.4 and -3.1, close to the engine's starting assumption of -2.62, so the average level was not a hard test. GitHub's [own log](https://github.com/hamzeh-arabiyat/pricepilot/actions/runs/51959285539) shows that the fingerprint was public at 14:11 UTC on 26 December 2026. The time of the run, 40 minutes later, comes from the author's own computer and cannot be proved.
 
 The sealed markets are now public and retired. No setting was changed after the run, and any future claim needs a new sealed set. Full results: [docs/results/markets](results/markets).
 
