@@ -12,7 +12,7 @@ WITH volume AS (
 SELECT product_id,
        LEAST(CASE
            WHEN SUM(returned) OVER () = 0 THEN s.default_return_rate
-           WHEN sold >= 50 THEN returned / sold
+           WHEN sold >= 50 THEN returned::numeric / sold  -- both are integers
            ELSE SUM(returned) OVER same_category / NULLIF(SUM(sold) OVER same_category, 0)
        END, 0.5)::numeric(6, 4) AS return_rate
 FROM volume CROSS JOIN business_settings s

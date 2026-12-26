@@ -34,7 +34,7 @@ jobs:
           - group: unit
             paths: tests/unit
           - group: api
-            paths: tests/integration/test_api.py tests/integration/test_database.py tests/integration/test_offline_answers.py
+            paths: tests/integration/test_api.py tests/integration/test_database.py tests/integration/test_sql_reconciliation.py tests/integration/test_offline_answers.py
           - group: dashboard
             paths: tests/integration/test_dashboard.py
           - group: company-data

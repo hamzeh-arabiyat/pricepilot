@@ -13,7 +13,7 @@ WITH lines AS (
     JOIN v_return_rate r USING (product_id)
     CROSS JOIN business_settings s
     CROSS JOIN v_business_date b
-    WHERE t.transaction_date > b.last_week - 357
+    WHERE t.transaction_date >= b.last_week - 357
 )
 SELECT segment, discount_tier,
        CASE WHEN promo_discount_pct > 0 THEN 'During a promotion' ELSE 'Regular price' END
