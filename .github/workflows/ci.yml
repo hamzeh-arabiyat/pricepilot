@@ -21,6 +21,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync mypy
 
   test:
     name: test (${{ matrix.group }})
@@ -36,6 +37,10 @@ jobs:
             paths: tests/integration/test_api.py tests/integration/test_database.py tests/integration/test_offline_answers.py
           - group: dashboard
             paths: tests/integration/test_dashboard.py
+          - group: company-data
+            paths: tests/integration/test_import_service.py tests/integration/test_company_pages.py
+          - group: decisions
+            paths: tests/integration/test_decisions.py tests/integration/test_workbook.py
           - group: pipeline
             paths: tests/integration/test_cli.py
           - group: models

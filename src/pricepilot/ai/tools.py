@@ -10,7 +10,7 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
@@ -22,7 +22,13 @@ from pricepilot.analytics.metrics import (
     strategy_losses,
 )
 from pricepilot.services.scenarios import ScenarioRequest, simulate_scenario
-from pricepilot.services.store import Store, data_origin, latest_run, load_optimizer_inputs
+from pricepilot.services.store import (
+    Store,
+    data_origin,
+    latest_run,
+    load_optimizer_inputs,
+    require_run,
+)
 from pricepilot.services.training import json_safe
 
 MAX_TEXT = 700
@@ -104,7 +110,7 @@ def clean_text(value: str) -> str:
     return _CONTROL.sub(" ", value).replace("<", "(").replace(">", ")")[:MAX_TEXT]
 
 
-def _rounded(value: object) -> object:
+def _rounded(value: Any) -> Any:
     if isinstance(value, float):
         return round(value, 2) if abs(value) >= 10 else round(value, 6)
     if isinstance(value, str):
@@ -370,7 +376,7 @@ def inventory_risks(store: Store, _: NoInput) -> dict:
 
 def model_performance(store: Store, _: NoInput) -> dict:
     """Forecast accuracy on held-out weeks and elasticity reliability counts."""
-    forecast, elasticity = latest_run(store, "forecast"), latest_run(store, "elasticity")
+    forecast, elasticity = require_run(store, "forecast"), require_run(store, "elasticity")
     return {
         "selected_forecast_model": forecast["model_name"],
         "forecast_comparison": forecast["metrics"]["comparison"],
@@ -435,7 +441,7 @@ def run_scenario(store: Store, args: ScenarioInput) -> dict:
 class Tool:
     """An allowlisted function, its argument model and the description Claude reads."""
 
-    function: Callable[[Store, BaseModel], dict]
+    function: Callable[[Store, Any], dict]
     arguments: type[ToolInput]
     description: str
 

@@ -438,3 +438,17 @@ def test_restoring_the_margin_never_overrides_a_product_ceiling(optimizer_inputs
         cost_shock(optimizer_inputs).assign(price_ceiling=ceiling), PricingPolicy()
     )
     assert (bounds.high <= ceiling + 1e-9).all()
+
+
+def test_uncertainty_makes_changes_less_attractive(optimizer_inputs) -> None:
+    """The risk penalty lowers the score of uncertain moves, it never rewards them."""
+    unsure = optimizer_inputs.assign(std_error=0.4, demand_error=0.1)
+    free = FREE.model_copy(update={"min_probability_of_gain": 0.5})
+    bold = optimize_prices(unsure, free)
+    careful = optimize_prices(unsure, free.model_copy(update={"risk_aversion": 1.0}))
+    moved = bold["action"].isin(["increase", "decrease"])
+    assert moved.any()
+    assert (
+        careful.loc[moved, "price_change_pct"].abs() <= bold.loc[moved, "price_change_pct"].abs()
+    ).all()
+    assert careful["price_change_pct"].abs().sum() < bold["price_change_pct"].abs().sum()

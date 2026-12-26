@@ -17,8 +17,8 @@ def _competitor_feed(market: Market, rng: np.random.Generator) -> pd.DataFrame:
     observed &= rng.random(observed.shape) > cfg.competitor_missing_rate
     observed &= market.launched[None]
     for _ in range(4):  # multi-week outages of one competitor's feed
-        c, start = int(rng.integers(len(COMPETITORS))), int(rng.integers(5, cfg.n_weeks - 10))
-        observed[c, :, start : start + int(rng.integers(2, 5))] = False
+        rival, start = int(rng.integers(len(COMPETITORS))), int(rng.integers(5, cfg.n_weeks - 10))
+        observed[rival, :, start : start + int(rng.integers(2, 5))] = False
     c, p, t = np.nonzero(observed)
     price = market.competitor_price[c, p, t].copy()
     corrupt = rng.random(len(price)) < cfg.competitor_error_rate

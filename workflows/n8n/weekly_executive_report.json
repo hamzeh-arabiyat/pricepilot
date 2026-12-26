@@ -129,10 +129,7 @@
           "id": "pricepilot-api-key",
           "name": "PricePilot API key"
         }
-      },
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 5000
+      }
     },
     {
       "parameters": {

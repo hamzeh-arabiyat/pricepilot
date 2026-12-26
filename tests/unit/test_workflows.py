@@ -69,10 +69,20 @@ def test_repeatable_calls_retry_and_failures_are_handled(workflow) -> None:
     for node in _nodes(workflow, ".httpRequest"):
         if node["name"] == "Record decision":
             assert node["onError"] == "continueErrorOutput"
+        elif node["name"] == "Get weekly report":
+            assert "retryOnFail" not in node  # with live AI every attempt costs money
         else:
             assert node["retryOnFail"] is True
     if workflow["id"] != "pricepilot-errors":
         assert workflow["settings"]["errorWorkflow"] == "pricepilot-errors"
+
+
+def test_a_recorded_decision_is_confirmed_before_it_is_logged() -> None:
+    """A failed log entry must not tell the caller that a stored decision failed."""
+    path = next(p for p in FILES if p.stem == "pricing_approval")
+    links = json.loads(path.read_text("utf-8"))["connections"]
+    assert links["Record decision"]["main"][0][0]["node"] == "Reply: recorded"
+    assert links["Reply: recorded"]["main"][0][0]["node"] == "Log success"
 
 
 def test_daily_workflow_reads_fields_the_api_returns() -> None:

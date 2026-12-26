@@ -15,7 +15,7 @@ from pricepilot.database.queries import create_views, read_sql
 from pricepilot.econometrics.panel import load_panel
 from pricepilot.forecasting.training import TEST_WEEKS
 from pricepilot.parallel import default_workers
-from pricepilot.services.store import PostgresStore, latest_run
+from pricepilot.services.store import PostgresStore, require_run
 from pricepilot.services.training import record_model_run
 from pricepilot.simulation.backtest import build_environment, run_backtest, summarize_backtest
 from pricepilot.simulation.evaluation import (
@@ -70,14 +70,14 @@ def evaluate(engine: Engine, settings: Settings, quick: bool = False) -> pd.Data
     market = load_truth(settings.ground_truth_dir)
     panel = load_panel(engine)
     estimates = store.load("elasticities")
-    specifications = pd.DataFrame(latest_run(store, "elasticity")["metrics"]["specifications"])
+    specifications = pd.DataFrame(require_run(store, "elasticity")["metrics"]["specifications"])
     workers = default_workers()
 
     environment = build_environment(
         panel,
         market,
         store.load("product_snapshot"),
-        latest_run(store, "forecast")["model_name"],
+        require_run(store, "forecast")["model_name"],
         workers,
     )
     runs = run_backtest(

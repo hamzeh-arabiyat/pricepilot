@@ -465,6 +465,7 @@ def _init_worker(env: Environment) -> None:
 
 def _run_one(args: tuple[str, Scenario, PricingPolicy, int]) -> dict[str, float]:
     strategy, scenario, policy, seed = args
+    assert _worker_env is not None  # set by _init_worker
     return simulate_strategy(_worker_env, strategy, scenario, policy, seed)
 
 

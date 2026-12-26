@@ -44,7 +44,7 @@ def select_portfolio(
     if changes_ok and units_ok:
         return choice
 
-    if max_changes is None:
+    if max_changes is None and min_units is not None:
         return _volume_floor(masked, units, min_units)
 
     index = np.flatnonzero(allowed.ravel())

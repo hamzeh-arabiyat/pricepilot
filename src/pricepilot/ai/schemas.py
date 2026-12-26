@@ -7,7 +7,14 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 
-class AssistantAnswer(BaseModel):
+class Answer(BaseModel):
+    """Anything the assistant returns: its prose can be checked for unsupported figures."""
+
+    def text(self) -> str:
+        raise NotImplementedError
+
+
+class AssistantAnswer(Answer):
     """A pricing answer an analyst can act on."""
 
     model_config = ConfigDict(extra="forbid")
@@ -24,7 +31,7 @@ class AssistantAnswer(BaseModel):
         return "\n".join(parts)
 
 
-class WeeklyReport(BaseModel):
+class WeeklyReport(Answer):
     """The weekly executive pricing report."""
 
     model_config = ConfigDict(extra="forbid")
@@ -59,7 +66,7 @@ class Usage(BaseModel):
     cost_usd: float = 0.0
 
 
-class Envelope[T: BaseModel](BaseModel):
+class Envelope[T: Answer](BaseModel):
     """An answer plus where it came from."""
 
     mode: Literal["live", "offline"]

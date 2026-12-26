@@ -66,7 +66,7 @@ def assess(data: CheckedData) -> Readiness:
         else pd.Series(dtype=int)
     )
     varied = float(revenue.reindex(changes.index[changes >= MIN_COST_CHANGES]).fillna(0).sum())
-    facts = {
+    facts: dict[str, float | int | str] = {
         "weeks of sales": weeks,
         "order lines": len(sales),
         "products sold": int(revenue.gt(0).sum()),

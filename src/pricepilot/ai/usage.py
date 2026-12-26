@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 
 from sqlalchemy import Engine, insert, text
 
@@ -31,7 +31,7 @@ def cost_usd(
     return (billed_input * price_in + output * price_out + cache_read * price_read) / 1e6
 
 
-def usage_from_response(response: object, requested_model: str) -> Usage:
+def usage_from_response(response: Any, requested_model: str) -> Usage:
     """Total usage of one response, including attempts by a fallback model."""
     reported = response.usage
     attempts = getattr(reported, "iterations", None) or [reported]

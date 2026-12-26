@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pandas as pd
 
 from pricepilot.services.store import Store
@@ -67,7 +69,7 @@ def strategy_losses(summary: pd.DataFrame) -> pd.DataFrame:
     ).sort_values("winner_contribution", ascending=False, ignore_index=True)
 
 
-def overview(store: Store) -> dict[str, object]:
+def overview(store: Store) -> dict[str, Any]:
     """Last 13 weeks against the prior quarter and the same quarter a year earlier.
 
     Amounts compare as percentage growth. Rates compare as a difference in percentage points.
@@ -75,9 +77,9 @@ def overview(store: Store) -> dict[str, object]:
     periods = store.load("period_comparison").set_index("period")
     dates = store.load("business_date").iloc[0]
     current = periods.loc["current"]
-    metrics = {}
+    metrics: dict[str, dict[str, Any]] = {}
     for name in (*ADDITIVE, *RATIOS):
-        entry = {"value": float(current[name])}
+        entry: dict[str, Any] = {"value": float(current[name])}
         for label, period in COMPARISONS.items():
             before = float(periods.loc[period, name]) if period in periods.index else 0.0
             if name in RATES:

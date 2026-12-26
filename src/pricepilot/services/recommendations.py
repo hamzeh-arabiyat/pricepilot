@@ -8,6 +8,7 @@ import logging
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 import pandas as pd
 from sqlalchemy import Connection, Engine, Row, func, insert, select, text, update
@@ -240,7 +241,7 @@ def _record(
     effective_date: date | None,
 ) -> dict[str, object]:
     target = "approved" if approve else "rejected"
-    values: dict[str, object] = {"status": target}
+    values: dict[str, Any] = {"status": target}
     if approve:
         price = Decimal(str(approved_price or row.recommended_price)).quantize(Decimal("0.01"))
         start = effective_date or row.as_of_date

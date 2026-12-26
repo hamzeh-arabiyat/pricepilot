@@ -68,13 +68,20 @@ def _view_files() -> list[Path]:
     return sorted((SQL_DIR / "views").glob("*.sql"))
 
 
+def _view_name(path: Path) -> tuple[str, str]:
+    """Kind and name of the view a file creates."""
+    match = _VIEW.search(path.read_text(encoding="utf-8"))
+    if match is None:
+        raise ValueError(f"{path.name} does not create a view")
+    return "MATERIALIZED VIEW" if match.group(1) else "VIEW", match.group(2)
+
+
 def create_views(engine: Engine) -> None:
     """Drop and recreate all views. Safe to run after every migration."""
-    definitions = [(path, _VIEW.search(path.read_text(encoding="utf-8"))) for path in _view_files()]
+    definitions = [(path, _view_name(path)) for path in _view_files()]
     with engine.begin() as connection:
-        for _, match in reversed(definitions):
-            kind = "MATERIALIZED VIEW" if match.group(1) else "VIEW"
-            connection.execute(text(f"DROP {kind} IF EXISTS {match.group(2)} CASCADE"))
+        for _, (kind, name) in reversed(definitions):
+            connection.execute(text(f"DROP {kind} IF EXISTS {name} CASCADE"))
         for path, _ in definitions:
             connection.exec_driver_sql(path.read_text(encoding="utf-8"))
     refresh_materialized_views(engine)

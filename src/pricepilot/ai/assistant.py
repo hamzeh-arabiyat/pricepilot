@@ -12,12 +12,11 @@ from pathlib import Path
 from threading import Lock
 
 import anthropic
-from pydantic import BaseModel
 
 from pricepilot.ai.client import AIUnavailableError, ClaudeRunner, build_client
 from pricepilot.ai.offline import WEEKLY_CALLS, answer_offline, weekly_report
 from pricepilot.ai.questions import complete_follow_up
-from pricepilot.ai.schemas import AssistantAnswer, Envelope, WeeklyReport
+from pricepilot.ai.schemas import Answer, AssistantAnswer, Envelope, WeeklyReport
 from pricepilot.ai.tools import as_tool_result, call_tool
 from pricepilot.ai.usage import DatabaseLedger, Ledger, MemoryLedger
 from pricepilot.config import Settings, get_settings
@@ -53,8 +52,9 @@ class Assistant:
         self.store = store
         self.settings = settings
         if ledger is None:
-            is_database = isinstance(store, PostgresStore)
-            ledger = DatabaseLedger(store.engine) if is_database else MemoryLedger()
+            ledger = (
+                DatabaseLedger(store.engine) if isinstance(store, PostgresStore) else MemoryLedger()
+            )
         self.live = settings.ai_enabled and (
             client is not None or settings.anthropic_api_key is not None
         )
@@ -115,7 +115,7 @@ class Assistant:
             fallback_reason=reason,
         )
 
-    def _live[T: BaseModel](
+    def _live[T: Answer](
         self, prompt: str, output: type[T], version: str, evidence: dict | None = None
     ) -> Envelope[T]:
         key = self._cache_key(prompt, version)
@@ -124,10 +124,12 @@ class Assistant:
                 self._cache.move_to_end(key)
                 return self._cache[key].model_copy(update={"cached": True})
             self._throttle()
+        if self.runner is None:
+            raise AIUnavailableError("live AI is switched off")
         result = self.runner.run(
             load_prompt(ASSISTANT_PROMPT), prompt, output, version, evidence=evidence
         )
-        envelope = Envelope[output](
+        envelope: Envelope[T] = Envelope(
             mode="live",
             label=LIVE_LABEL,
             answer=result.answer,

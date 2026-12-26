@@ -190,12 +190,12 @@ def log_workflow_run(
     )
     # Messages can arrive out of order: a late "running" must not reopen a finished run.
     late = (statement.excluded.status == "running") & (WorkflowRun.status != "running")
-    statement = statement.on_conflict_do_update(
+    upsert = statement.on_conflict_do_update(
         index_elements=["execution_key"],
         set_={"status": status, "details": details, "finished_at": finished},
         where=~late,
     ).returning(WorkflowRun.workflow_run_id)
     existing = select(WorkflowRun.workflow_run_id).where(WorkflowRun.execution_key == execution_key)
     with engine.begin() as connection:
-        updated = connection.execute(statement).scalar_one_or_none()
+        updated = connection.execute(upsert).scalar_one_or_none()
         return updated or connection.execute(existing).scalar_one()

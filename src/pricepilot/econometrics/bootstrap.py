@@ -7,6 +7,8 @@ replacement and repeats both estimation stages.
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
@@ -37,9 +39,7 @@ def _draw(seed: int) -> float:
         return fit_average_elasticity(pd.concat(parts, ignore_index=True))
 
 
-def supplier_bootstrap(
-    panel: pd.DataFrame, draws: int = DRAWS, workers: int = 1
-) -> dict[str, float]:
+def supplier_bootstrap(panel: pd.DataFrame, draws: int = DRAWS, workers: int = 1) -> dict[str, Any]:
     """Standard error and 95% percentile interval of the preferred average elasticity."""
     suppliers = [group[_COLUMNS] for _, group in panel.groupby("supplier_id")]
     if workers == 1:

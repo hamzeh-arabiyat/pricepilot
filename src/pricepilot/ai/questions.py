@@ -267,17 +267,17 @@ def complete_follow_up(question: str, previous: str | None) -> str:
             return _IT.sub(named.pop(), text, count=1)
     if not previous or not _FOLLOW_UP.match(text.lower()) or len(text.split()) > 8:
         return text
-    percents, before = _PERCENT.findall(text), _PERCENT.findall(previous)
+    percents, before = list(_PERCENT.finditer(text)), _PERCENT.findall(previous)
     if len(percents) == 1 and len(before) == 1:
-        sizes = _PERCENT.search(text)
-        return _PERCENT.sub(sizes.group().strip(), previous, count=1)
-    if SKU.search(text):
-        new = SKU.search(text).group()
+        return _PERCENT.sub(percents[0].group().strip(), previous, count=1)
+    if sku := SKU.search(text):
+        new = sku.group()
         return SKU.sub(new, previous, count=1) if SKU.search(previous) else f"Tell me about {new}"
-    named = find_categories(text)
-    if len(named) == 1:
-        words = dict(CATEGORY_WORDS)[named[0]]
-        phrase = re.search(rf"\b(?:oil |air |fuel |cabin )?(?:{words})\b", text.lower()).group()
+    categories = find_categories(text)
+    if len(categories) == 1:
+        words = dict(CATEGORY_WORDS)[categories[0]]
+        found = re.search(rf"\b(?:oil |air |fuel |cabin )?(?:{words})\b", text.lower())
+        phrase = found.group() if found else categories[0]
         old = find_categories(previous)
         if len(old) == 1:
             pattern = rf"\b(?:oil |air |fuel |cabin )?(?:{dict(CATEGORY_WORDS)[old[0]]})\b"

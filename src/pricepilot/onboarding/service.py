@@ -106,10 +106,11 @@ def import_data(
         ImportBlockedError: Something must be corrected or decided first.
     """
     checked = preview(raw, options, today)
-    if checked.problems:
+    readiness = checked.readiness
+    if checked.problems or readiness is None:
         raise ImportBlockedError(" ".join(checked.problems))
-    if not checked.readiness.can_price:
-        reasons = [c.reason for c in checked.readiness.capabilities if c.status == "unavailable"]
+    if not readiness.can_price:
+        reasons = [c.reason for c in readiness.capabilities if c.status == "unavailable"]
         raise ImportBlockedError(" ".join(reasons))
     migrate(engine)
     with engine.begin() as connection:
@@ -124,8 +125,8 @@ def import_data(
                 source_name=source[:120],
                 actor=actor[:80],
                 status="active",
-                quality_score=checked.readiness.score,
-                report=_report(checked),
+                quality_score=readiness.score,
+                report=_report(checked, readiness),
                 directory="",
             )
             .returning(DataImport.import_id)
@@ -148,7 +149,7 @@ def import_data(
     logger.info("data imported", extra={"import_id": import_id, "source": source})
     return {
         "import_id": import_id,
-        "quality_score": checked.readiness.score,
+        "quality_score": readiness.score,
         "rows": checked.row_counts,
         "rows_rejected": checked.data.rejected,
         "notes": notes,
@@ -244,9 +245,9 @@ def _save_company(connection: Connection, company: Company, currency: str | None
     )
 
 
-def _report(checked: Preview) -> dict[str, object]:
+def _report(checked: Preview, readiness: Readiness) -> dict[str, object]:
     """Summary kept in the import history."""
-    readiness, issues = checked.readiness, checked.data.issues
+    issues = checked.data.issues
     return json.loads(
         json.dumps(
             {

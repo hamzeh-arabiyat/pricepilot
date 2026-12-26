@@ -723,7 +723,7 @@ def _topic_plan(text: str, category: str | None) -> Plan | None:
             partial(_one_category, category),
             f"{category}, last 13 weeks",
         )
-    return Plan(*PLANS[topic])
+    return Plan(*PLANS[topic]) if topic else None
 
 
 def _advice_plan(text: str, category: str | None) -> Plan:

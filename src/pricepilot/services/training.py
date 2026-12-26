@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -25,7 +26,7 @@ from pricepilot.forecasting.training import (
 logger = logging.getLogger(__name__)
 
 
-def json_safe(value: object) -> object:
+def json_safe(value: Any) -> Any:
     """Convert frames, NumPy scalars, timestamps and NaN into plain JSON types."""
     if isinstance(value, pd.DataFrame):
         return [json_safe(row) for row in value.to_dict(orient="records")]

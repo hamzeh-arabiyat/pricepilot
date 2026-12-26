@@ -159,7 +159,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        1100,
+        1320,
         -200
       ],
       "credentials": {
@@ -185,7 +185,7 @@
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1320,
+        1100,
         -200
       ]
     },
@@ -280,7 +280,7 @@
       "main": [
         [
           {
-            "node": "Log success",
+            "node": "Reply: recorded",
             "type": "main",
             "index": 0
           }
@@ -294,11 +294,11 @@
         ]
       ]
     },
-    "Log success": {
+    "Reply: recorded": {
       "main": [
         [
           {
-            "node": "Reply: recorded",
+            "node": "Log success",
             "type": "main",
             "index": 0
           }

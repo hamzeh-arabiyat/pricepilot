@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 import anthropic
 from pydantic import BaseModel, ValidationError
 
 from pricepilot.ai.grounding import unsupported_numbers
-from pricepilot.ai.schemas import Usage
+from pricepilot.ai.schemas import Answer, Usage
 from pricepilot.ai.tools import TOOLS, UnknownToolError, as_tool_result, call_tool
 from pricepilot.ai.usage import Ledger, add, cost_usd, usage_from_response
 from pricepilot.config import Settings
@@ -30,7 +31,7 @@ class AIUnavailableError(RuntimeError):
 
 
 @dataclass
-class LiveResult[T: BaseModel]:
+class LiveResult[T: Answer]:
     """A validated, grounded answer with its provenance."""
 
     answer: T
@@ -54,6 +55,8 @@ def tool_definitions() -> list[dict]:
 
 def build_client(settings: Settings) -> anthropic.Anthropic:
     """SDK client with the configured timeout and automatic retries for 429, 5xx and network."""
+    if settings.anthropic_api_key is None:
+        raise ValueError("set ANTHROPIC_API_KEY to use live AI")
     return anthropic.Anthropic(
         api_key=settings.anthropic_api_key.get_secret_value(),
         timeout=settings.ai_timeout_seconds,
@@ -73,7 +76,7 @@ class ClaudeRunner:
         self.ledger = ledger
         self.tools = tool_definitions()
 
-    def run[T: BaseModel](
+    def run[T: Answer](
         self,
         system: str,
         prompt: str,
@@ -141,9 +144,10 @@ class ClaudeRunner:
 
     def _create(
         self, system: str, messages: list[dict], output: type[BaseModel], spent: float
-    ) -> object:
+    ) -> Any:
         self._check_budget(system, messages, spent)
-        return self.client.beta.messages.create(
+        create: Any = self.client.beta.messages.create  # plain dicts instead of the SDK's types
+        return create(
             model=self.settings.ai_model,
             max_tokens=self.settings.ai_max_output_tokens,
             system=system,
@@ -173,10 +177,10 @@ class ClaudeRunner:
             raise AIUnavailableError("the daily AI budget is used up")
 
     def _execute(
-        self, block: object, allowed: bool, gathered: list[object], sources: list[str]
+        self, block: Any, allowed: bool, gathered: list[object], sources: list[str]
     ) -> dict:
         """Run one tool call. Failures go back to the model as errors, without internals."""
-        reply = {"type": "tool_result", "tool_use_id": block.id}
+        reply: dict[str, Any] = {"type": "tool_result", "tool_use_id": block.id}
         if not allowed:
             return reply | {"content": "Call limit reached. Answer now.", "is_error": True}
         try:
@@ -191,7 +195,7 @@ class ClaudeRunner:
         return reply | {"content": as_tool_result(result)}
 
     @staticmethod
-    def _parse[T: BaseModel](response: object, output: type[T]) -> T:
+    def _parse[T: Answer](response: Any, output: type[T]) -> T:
         text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
         try:
             return output.model_validate_json(text)

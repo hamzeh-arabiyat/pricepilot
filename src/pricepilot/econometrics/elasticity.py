@@ -220,8 +220,8 @@ def _product_slopes(sample: pd.DataFrame, offset: np.ndarray, start: np.ndarray)
     week = (sample["week_start"] - sample["week_start"].min()).dt.days.to_numpy() // 7
     block = pd.factorize(product * 1000 + week // CLUSTER_WEEKS, sort=True)[0]
     block_score = np.bincount(block, weights=(y - mu) * centred)
-    block_product = np.bincount(block, weights=product) / np.bincount(block)
-    block_product = np.round(block_product).astype(int)
+    mean_product = np.bincount(block, weights=product) / np.bincount(block)
+    block_product = np.round(mean_product).astype(int)
     n_blocks = np.bincount(block_product, minlength=len(ids))
     meat = np.bincount(block_product, weights=block_score**2, minlength=len(ids))
     dispersion = np.bincount(product, weights=(y - mu) ** 2 / mu) / np.bincount(product)
@@ -340,12 +340,12 @@ def estimate_elasticities(
 
     category_rows = []
     for category_id in np.sort(slopes["category_id"].unique()):
-        term = f"log_price_{category_id}" if category_id in category_slope else None
+        own = f"log_price_{category_id}" if category_id in category_slope else None
         members = slopes["category_id"] == category_id
         usable = slopes[members & slopes["identified"]]
         everyone = slopes[slopes["identified"]] if slopes["identified"].any() else slopes
         mean, mean_var, tau2 = _pool(usable if len(usable) >= 3 else everyone)
-        std_error = fit.std_error(term) if term else NO_EVIDENCE
+        std_error = fit.std_error(own) if own else NO_EVIDENCE
         shared_var = max(std_error, shared_std_error) ** 2
         prior_weight = shared_var / (shared_var + PRIOR_SD**2)
         shift = prior_weight * (PRIOR_MEAN - mean)

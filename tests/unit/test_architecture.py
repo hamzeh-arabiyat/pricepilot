@@ -46,3 +46,15 @@ def test_observable_tables_exclude_hidden_columns(tables) -> None:
     hidden = {"elasticity", "cross_elasticity", "markup", "market_markup", "base_units", "activity"}
     for name, frame in tables.items():
         assert not hidden & set(frame.columns), name
+
+
+def test_ci_runs_every_test_file() -> None:
+    """A new integration test must be added to a group, or it would never run on GitHub."""
+    root = Path(__file__).resolve().parents[2]
+    workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    missing = [
+        path.name
+        for path in (root / "tests" / "integration").glob("test_*.py")
+        if f"tests/integration/{path.name}" not in workflow
+    ]
+    assert missing == []

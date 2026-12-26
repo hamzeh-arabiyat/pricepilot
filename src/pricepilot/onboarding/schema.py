@@ -175,7 +175,7 @@ def plain(heading: object) -> str:
 def suggest_mapping(spec: FileSpec, headings: list[str]) -> dict[str, str]:
     """Match a file's own headings to our fields: {field: heading}. Exact names win."""
     available = {plain(h): h for h in reversed(headings)}
-    mapping = {}
+    mapping: dict[str, str] = {}
     for names in (lambda f: (f.name,), lambda f: f.also):
         for field in spec.fields:
             if field.name in mapping:

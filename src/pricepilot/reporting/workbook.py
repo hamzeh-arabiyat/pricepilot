@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 from collections.abc import Callable
+from typing import Any
 
 import pandas as pd
 from openpyxl import Workbook
@@ -22,7 +23,7 @@ from openpyxl.worksheet.worksheet import Worksheet
 from pricepilot.analytics.metrics import EVIDENCE_NOTE
 from pricepilot.onboarding.checks import safe_text
 from pricepilot.optimization import PricingPolicy
-from pricepilot.services.store import Store, latest_run
+from pricepilot.services.store import Store, latest_run, require_run
 
 NAVY, INPUT = "1F3A5F", "FFF6D6"
 GOOD, BAD, WAIT = "DDF2E3", "F9DEDC", "FCEFCF"
@@ -160,7 +161,7 @@ def _head_row(sheet: Worksheet, row: int, titles: list[str]) -> None:
         cell.alignment = Alignment(wrap_text=True, vertical="center")
 
 
-def _value(value: object) -> object:
+def _value(value: Any) -> Any:
     """A cell value: no NaN, no NumPy types and no text that Excel would run."""
     if value is None or value is pd.NaT or (isinstance(value, float) and value != value):
         return None
@@ -319,7 +320,7 @@ def _assumptions(sheet: Worksheet, store: Store) -> None:
         sheet.cell(r, 2, _value(policy[name]) if policy[name] is not None else "off")
         sheet.cell(r, 3, descriptions[name])
     r = 6 + len(order)
-    forecast, elasticity = latest_run(store, "forecast"), latest_run(store, "elasticity")
+    forecast, elasticity = require_run(store, "forecast"), require_run(store, "elasticity")
     facts = [
         ("Contribution", "", "Units x (net price x (1 - returns - fees) - unit cost x "
          "(1 - returns) - handling x (1 + returns)), less the cost of changing a price"),

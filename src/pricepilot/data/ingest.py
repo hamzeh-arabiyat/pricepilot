@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import io
 import logging
+from typing import cast
 
 import pandas as pd
+import psycopg
 from sqlalchemy import Connection, Engine, text
 
 from pricepilot.data.validation import validate_competitor_prices, validate_transaction_items
@@ -65,7 +67,8 @@ def upsert(
     )
     buffer = io.StringIO()
     frame.to_csv(buffer, index=False, header=False, na_rep="\\N")
-    with connection.connection.cursor() as cursor:
+    driver = cast(psycopg.Connection, connection.connection.driver_connection)
+    with driver.cursor() as cursor:
         copy_sql = f"COPY {staging} ({column_list}) FROM STDIN WITH (FORMAT csv, NULL '\\N')"
         with cursor.copy(copy_sql) as copy:
             copy.write(buffer.getvalue())

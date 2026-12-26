@@ -9,10 +9,12 @@ from pricepilot.analytics.metrics import overview, recommendation_totals
 from pricepilot.analytics.segmentation import SEGMENTS, segment_products, segment_summary
 from pricepilot.data.ingest import upsert
 from pricepilot.database.queries import read_sql
+from pricepilot.services import monitoring
 from pricepilot.services.monitoring import check_data_quality
 from pricepilot.services.scenarios import ScenarioRequest, price_curve, simulate_scenario
 from pricepilot.services.store import (
     DatasetNotFoundError,
+    PostgresStore,
     SnapshotStore,
     dataset_sql,
     export_snapshot,
@@ -145,3 +147,29 @@ def test_snapshot_export_replaces_an_earlier_one(store, tmp_path) -> None:
     export_snapshot(store, tmp_path)
     export_snapshot(store, tmp_path)
     assert {path.stem for path in tmp_path.glob("*.parquet")} == set(dataset_sql())
+
+
+def test_a_rival_moves_the_market_only_by_its_share(trained) -> None:
+    """Five rivals, one cuts 20%: the average falls by about a fifth of that."""
+    store = PostgresStore(trained)
+    monitoring.detect_competitor_alerts(trained)
+    moves = store.load("competitor_price_moves")
+    alerts = store.load("competitor_alerts")
+    if moves.empty:
+        pytest.skip("this market has no large move in the latest feed")
+    cross = store.load("elasticities").set_index("product_id")["cross_elasticity"]
+    merged = moves.merge(alerts, on=["product_id", "competitor_id"], suffixes=("", "_alert"))
+    share = 1 / merged["competitor_count"]
+    effect = (1 + merged["change_pct"]) ** (share * merged["product_id"].map(cross)) - 1
+    expected = merged["weekly_revenue"] * effect
+    assert merged["estimated_weekly_revenue_impact"].to_numpy() == pytest.approx(
+        expected.to_numpy(), abs=0.02
+    )
+
+
+def test_reference_price_restores_the_usual_margin(trained) -> None:
+    """The volume floor starts from the price that earns the usual margin, not from today's."""
+    inputs = load_optimizer_inputs(PostgresStore(trained))
+    expected = inputs["unit_cost"] / (1 - inputs["usual_margin"])
+    assert inputs["reference_price"].to_numpy() == pytest.approx(expected.to_numpy())
+    assert (inputs["reference_price"] / inputs["current_price"] - 1).abs().max() > 0.01

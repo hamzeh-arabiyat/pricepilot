@@ -128,11 +128,18 @@ def latest_run(store: Store, model_type: str) -> dict | None:
     return None if runs.empty else runs.iloc[0].to_dict()
 
 
+def require_run(store: Store, model_type: str) -> dict:
+    """Newest model run of a type. Raises before the first training."""
+    run = latest_run(store, model_type)
+    if run is None:
+        raise RuntimeError("models have not been trained yet; run `pricepilot train`")
+    return run
+
+
 def load_optimizer_inputs(store: Store, horizon_weeks: int = 4) -> pd.DataFrame:
     """Current optimizer inputs for every product, from any store."""
-    forecast_run = latest_run(store, "forecast")
-    if forecast_run is None or latest_run(store, "elasticity") is None:
-        raise RuntimeError("models have not been trained yet; run `pricepilot train`")
+    forecast_run = require_run(store, "forecast")
+    require_run(store, "elasticity")
     return build_inputs(
         snapshot=store.load("product_snapshot"),
         forecast=store.load("forecast_next"),

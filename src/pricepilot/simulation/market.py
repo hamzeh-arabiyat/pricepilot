@@ -33,6 +33,10 @@ from pricepilot.simulation.parameters import (
 WEEKS_PER_YEAR = 52.18
 
 
+def _empty() -> np.ndarray:
+    return np.empty((0, 0, 0))
+
+
 @dataclass
 class Market:
     """Everything the simulator knows, observable or not."""
@@ -59,11 +63,12 @@ class Market:
     latent_demand: np.ndarray  # P x R x T, demand before stockouts
     events: list[dict] = field(default_factory=list)
     # --- inventory outcomes ---
-    sales: np.ndarray | None = None
-    on_hand_start: np.ndarray | None = None
-    on_hand_end: np.ndarray | None = None
-    received: np.ndarray | None = None
-    on_order: np.ndarray | None = None
+    # Filled by simulate_inventory. Nothing reads a market before that step.
+    sales: np.ndarray = field(default_factory=_empty)
+    on_hand_start: np.ndarray = field(default_factory=_empty)
+    on_hand_end: np.ndarray = field(default_factory=_empty)
+    received: np.ndarray = field(default_factory=_empty)
+    on_order: np.ndarray = field(default_factory=_empty)
 
     @property
     def net_price(self) -> np.ndarray:
@@ -221,7 +226,8 @@ def _simulate_promotions(
     n, t_max = len(products), cfg.n_weeks
     discount = np.zeros((n, t_max))
     codes = products["sku"].str[:3].to_numpy()
-    promos, links = [], []
+    promos: list[tuple] = []
+    links: list[tuple] = []
 
     def add(name: str, start: int, length: int, members: np.ndarray) -> None:
         length = min(length, t_max - start)
@@ -268,7 +274,7 @@ def _set_prices(
     Returns prices, review weeks and the random part of each decision.
     """
     n, t_max = unit_cost.shape
-    cadence, offset = rng.integers(4, 10, n), rng.integers(0, 9, n)
+    cadence, offset = np.asarray(rng.integers(4, 10, n)), np.asarray(rng.integers(0, 9, n))
     noise = np.zeros((n, t_max))
     noise[:, 1:] = rng.normal(0, cfg.price_noise_sd, (t_max - 1, n)).T
     review = (np.arange(t_max)[None, :] + offset[:, None]) % cadence[:, None] == 0

@@ -31,7 +31,7 @@ from pricepilot.analytics.metrics import (
     strategy_losses,
 )
 from pricepilot.optimization.explanations import signed_dollars
-from pricepilot.services.store import Store, data_origin, latest_run
+from pricepilot.services.store import Store, data_origin, latest_run, require_run
 
 NAVY = colors.HexColor("#14284b")
 TEAL = colors.HexColor("#177f73")
@@ -307,7 +307,7 @@ def _simulation(store: Store) -> list[Flowable]:
 
 
 def _evidence(store: Store) -> str:
-    forecast, elasticity = latest_run(store, "forecast"), latest_run(store, "elasticity")
+    forecast, elasticity = require_run(store, "forecast"), require_run(store, "elasticity")
     chosen = next(m for m in forecast["metrics"]["comparison"] if m["selected"])
     naive = next(m for m in forecast["metrics"]["comparison"] if m["model"] == "Seasonal naive")
     preferred = elasticity["metrics"]["specifications"][-1]
