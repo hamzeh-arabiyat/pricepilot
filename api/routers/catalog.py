@@ -8,7 +8,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException, Path, Query
 from sqlalchemy.exc import SQLAlchemyError
 
-from api.dependencies import PageDep, StoreDep
+from api.dependencies import AssistantDep, PageDep, StoreDep
 from api.schemas import (
     CompetitorAnalytics,
     Elasticity,
@@ -19,7 +19,6 @@ from api.schemas import (
     ProductDetail,
 )
 from pricepilot import __version__
-from pricepilot.ai.assistant import get_assistant
 from pricepilot.analytics.metrics import overview, recommendation_totals
 from pricepilot.services.store import latest_run
 from pricepilot.services.training import json_safe
@@ -35,7 +34,7 @@ def by_category(frame: pd.DataFrame, category: str | None) -> pd.DataFrame:
 
 
 @router.get("/health", tags=["system"])
-def health(store: StoreDep) -> Health:
+def health(store: StoreDep, assistant: AssistantDep) -> Health:
     """Report readiness. ``degraded`` means the data or models are not in place yet."""
     last_week, trained = None, False
     try:
@@ -49,7 +48,7 @@ def health(store: StoreDep) -> Health:
         data_source="snapshot" if store.read_only else "postgres",
         last_data_week=last_week,
         models_trained=trained,
-        ai_mode=get_assistant().mode,
+        ai_mode=assistant.mode,
     )
 
 

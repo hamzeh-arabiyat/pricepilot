@@ -10,6 +10,7 @@ from fastapi import Depends, HTTPException, Query, Security
 from fastapi.security import APIKeyHeader
 from sqlalchemy import Engine
 
+from pricepilot.ai.assistant import Assistant, get_assistant
 from pricepilot.config import Settings, get_settings
 from pricepilot.services.store import PostgresStore, Store, get_store
 from pricepilot.services.training import json_safe
@@ -41,6 +42,7 @@ def writable_engine(
 
 
 StoreDep = Annotated[Store, Depends(get_store)]
+AssistantDep = Annotated[Assistant, Depends(get_assistant)]
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 EngineDep = Annotated[Engine, Depends(writable_engine)]
 

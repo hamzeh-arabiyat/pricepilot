@@ -1,7 +1,10 @@
+import multiprocessing
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from pricepilot.simulation.backtest import worker_pool
 from pricepilot.simulation.export import next_competitor_feed, observable_tables
 from pricepilot.simulation.market import expected_demand, simulate_market
 from pricepilot.simulation.parameters import SimulationConfig
@@ -98,3 +101,13 @@ def test_break_into_lines_preserves_units(probability, rng) -> None:
 def test_unknown_scale_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown scale"):
         SimulationConfig.for_scale("huge", 1)
+
+
+def test_workers_start_fresh_on_every_platform() -> None:
+    """Copying a process whose numerical libraries run threads can freeze it on Linux."""
+    with worker_pool(1) as pool:
+        assert pool.submit(_process_type).result(timeout=60) == "SpawnProcess"
+
+
+def _process_type() -> str:
+    return type(multiprocessing.current_process()).__name__

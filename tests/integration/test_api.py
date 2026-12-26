@@ -61,6 +61,7 @@ def test_health(client) -> None:
     body = client.get("/health").json()
     assert body["status"] == "ok"
     assert body["data"] == "synthetic"
+    assert body["ai_mode"] == "offline"
 
 
 def test_product_paging_covers_everything_once(client) -> None:

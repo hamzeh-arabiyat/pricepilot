@@ -8,6 +8,7 @@ prices and replenishment rules. Differences between strategies come only from pr
 from __future__ import annotations
 
 import logging
+import multiprocessing
 from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
@@ -31,6 +32,15 @@ logger = logging.getLogger(__name__)
 CYCLES = 6
 CYCLE_WEEKS = 4
 WINDOW = CYCLES * CYCLE_WEEKS
+
+
+def worker_pool(workers: int, **options) -> ProcessPoolExecutor:
+    """Workers that start as fresh processes on every platform.
+
+    Linux copies the running process by default. The numerical libraries already have threads
+    running by then, and a copied process can wait forever for a lock one of them held.
+    """
+    return ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn"), **options)
 
 
 @dataclass(frozen=True)
@@ -160,7 +170,7 @@ def build_environment(
     weeks = [start + CYCLE_WEEKS * k for k in range(CYCLES)]
     slim = panel[panel["week_start"] < market.weeks[weeks[-1]]]
     if workers > 1:
-        with ProcessPoolExecutor(min(workers, CYCLES)) as pool:
+        with worker_pool(min(workers, CYCLES)) as pool:
             jobs = [pool.submit(_fit_cycle, slim, market, w, model_name) for w in weeks]
             cycles = [job.result() for job in jobs]
     else:
@@ -423,7 +433,7 @@ def run_backtest(
         for strategy in strategies
     ]
     if workers > 1:
-        with ProcessPoolExecutor(workers, initializer=_init_worker, initargs=(env,)) as pool:
+        with worker_pool(workers, initializer=_init_worker, initargs=(env,)) as pool:
             rows = list(pool.map(_run_one, jobs, chunksize=4))
     else:
         _init_worker(env)

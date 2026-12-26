@@ -7,18 +7,39 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --frozen
       - run: uv run --no-sync ruff check .
       - run: uv run --no-sync ruff format --check .
 
   test:
+    name: test (${{ matrix.group }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: unit
+            paths: tests/unit
+          - group: api
+            paths: tests/integration/test_api.py tests/integration/test_database.py tests/integration/test_offline_answers.py
+          - group: dashboard
+            paths: tests/integration/test_dashboard.py
+          - group: pipeline
+            paths: tests/integration/test_cli.py
+          - group: models
+            paths: tests/integration/test_models.py tests/integration/test_services.py
     services:
       postgres:
         image: postgres:16-alpine
@@ -29,20 +50,50 @@ jobs:
           --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       PRICEPILOT_TEST_DATABASE_URL: postgresql://postgres:ci@localhost:5432/postgres
+      COVERAGE_FILE: .coverage.${{ matrix.group }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --frozen
-      - name: Unit tests
-        run: uv run --no-sync pytest tests/unit --cov --cov-report=
-      - name: Integration tests and coverage gate
-        run: uv run --no-sync pytest tests/integration --cov --cov-append --cov-report=term-missing --cov-fail-under=85
+      - name: Tests
+        run: |
+          set -o pipefail
+          uv run --no-sync pytest ${{ matrix.paths }} -v --durations=5 --cov --cov-report= \
+            -o faulthandler_timeout=150 -o faulthandler_exit_on_timeout=true 2>&1 | tee pytest.log
+      - name: Show where it stopped
+        if: failure()
+        run: |
+          grep -vE "site-packages|PASSED" pytest.log | tail -40 > tail.txt
+          text=$(sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g' tail.txt)
+          echo "::error title=${{ matrix.group }}::$text"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-${{ matrix.group }}
+          path: .coverage.${{ matrix.group }}
+          include-hidden-files: true
+
+  coverage:
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --frozen
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: coverage-*
+          merge-multiple: true
+      - run: uv run --no-sync coverage combine
+      - name: Coverage gate
+        run: uv run --no-sync coverage report --fail-under=85
 
   docker:
     runs-on: ubuntu-latest
-    needs: [lint, test]
+    needs: lint
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start the stack
         run: docker compose up --build --detach --wait --wait-timeout 900 api dashboard
       - name: Check the API and dashboard
@@ -52,4 +103,6 @@ jobs:
           curl --fail --silent --show-error http://localhost:8501/_stcore/health
       - name: Show logs on failure
         if: failure()
-        run: docker compose logs --tail 100
+        run: |
+          docker compose ps --all
+          docker compose logs --tail 100

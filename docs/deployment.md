@@ -37,7 +37,7 @@ docker compose up --build
 
 This starts PostgreSQL, builds the demo data once, then starts the API and the dashboard. Add `--profile automation` for n8n. Ports are published on localhost only.
 
-> Compose was validated against its schema but not run on the development machine, which has no Docker. The CI workflow builds and starts the stack, so its first run on GitHub is the real test.
+CI builds and starts this stack on every push, then checks that the API and the dashboard respond.
 
 ## Public read-only demo
 
@@ -60,7 +60,7 @@ docker build -t pricepilot .
 docker run -p 8501:8501 pricepilot
 ```
 
-These hosted steps have not been carried out. Nothing was published while building the project.
+The hosted steps have not been tried yet.
 
 ## Settings
 

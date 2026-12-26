@@ -7,13 +7,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Security
 from pydantic import BaseModel, ConfigDict, Field
 
-from api.dependencies import SettingsDep, api_key_header, require_api_key
-from pricepilot.ai.assistant import MAX_QUESTION, Assistant, get_assistant
+from api.dependencies import AssistantDep, SettingsDep, api_key_header, require_api_key
+from pricepilot.ai.assistant import MAX_QUESTION, Assistant
 from pricepilot.ai.schemas import AssistantAnswer, Envelope, WeeklyReport
 
 router = APIRouter()
-
-AssistantDep = Annotated[Assistant, Depends(get_assistant)]
 
 
 class Question(BaseModel):
