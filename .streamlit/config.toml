@@ -1,3 +1,7 @@
+[server]
+# Skips the first-run email prompt, which would otherwise hold up the dashboard.
+headless = true
+
 [theme]
 base = "light"
 primaryColor = "#177f73"
