@@ -50,6 +50,8 @@ These are simple averages over products. The [methodology](econometric_methodolo
 | **PricePilot** | +2.2% | +2.1% to +2.3% | +4.0% | -1.2% | 35.7% | 1.4% |
 | Perfect information | +4.0% | +3.9% to +4.0% | +4.3% | -0.2% | 35.9% | 1.4% |
 
+PricePilot's revenue falls while its contribution rises because it keeps more of each sales dollar: 32.1 cents of contribution, against 31.0 cents at existing prices.
+
 Stockout rate here is the share of product-region weeks with unmet demand.
 
 ### Every condition tested

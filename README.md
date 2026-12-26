@@ -1,5 +1,7 @@
 # PricePilot
 
+[![CI](https://github.com/hamzeh-arabiyat/pricepilot/actions/workflows/ci.yml/badge.svg)](https://github.com/hamzeh-arabiyat/pricepilot/actions/workflows/ci.yml)
+
 **Pricing decision support for a fictional US auto and motorcycle parts distributor.** PricePilot estimates how customers react to price, forecasts demand, and recommends price changes that raise contribution profit within limits set by management. A person approves every change.
 
 > All data is synthetic. Every profit figure is a simulation result, not a real business outcome.
@@ -28,6 +30,8 @@
 | Rule-based | -1.4% | +6.6% | +4.6% |
 | **PricePilot** | **+2.2%** | **+4.0%** | **-1.2%** |
 | *Same engine with perfect information* | *+4.0%* | *+4.3%* | *-0.2%* |
+
+PricePilot aims for profit, not sales, which is why its revenue falls slightly. It keeps 32.1 cents of contribution from each dollar of sales, against 31.0 cents at existing prices, and that more than covers the 1.2% drop.
 
 In five more markets with different products, costs and elasticities, PricePilot gained between 2.0% and 3.8% and beat every simple rule each time. See [model evaluation](docs/model_evaluation.md) for every scenario, including the ones PricePilot loses.
 
@@ -158,7 +162,7 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 
 ## Tests
 
-365 automated tests cover 97% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, and integration tests against a real PostgreSQL server. CI is configured to require at least 85% coverage.
+365 automated tests cover 97% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
 
 ```powershell
 .\scripts\tasks.ps1 test

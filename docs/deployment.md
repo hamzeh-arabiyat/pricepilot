@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | Local | uv | Yes, with a key | Development, learning |
 | Docker Compose | Docker | Yes, with a key | A complete local stack with n8n |
-| Hosted read-only demo | A free Streamlit account | No | A public link for your resume |
+| Hosted read-only demo | A free Streamlit account | No | A public link to share |
 
 ## Local on Windows
 
