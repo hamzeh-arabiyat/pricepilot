@@ -20,7 +20,9 @@ import pandas as pd
 from threadpoolctl import threadpool_limits
 
 from evaluation.interface import EVALUATION_WEEKS, World
+from pricepilot.econometrics.bootstrap import supplier_bootstrap
 from pricepilot.econometrics.elasticity import estimate_elasticities
+from pricepilot.econometrics.panel import enough_opening_stock
 from pricepilot.forecasting.features import as_forecast, build_features
 from pricepilot.forecasting.models import CANDIDATES
 from pricepilot.forecasting.training import (
@@ -45,7 +47,7 @@ MARKET_SEEDS = (11, 12, 13)
 LUCK_SEEDS = (1, 2, 3, 4, 5)
 REPRICING_COST = 5.0
 MONDAY = pd.Timestamp("2023-01-02")
-FORECASTERS = ["Seasonal naive", "13-week moving average", "Poisson regression", "XGBoost"]
+FORECASTERS = [name for name in CANDIDATES if name != "Random forest"]  # slowest, never chosen
 MANAGERS, COST_PLUS, FIXED, PRICEPILOT = "Managers", "Cost-plus", "Fixed prices", "PricePilot"
 
 
@@ -87,7 +89,7 @@ def to_panel(catalogue: pd.DataFrame, records: pd.DataFrame) -> pd.DataFrame:
     panel["log_cost_lag"] = np.log(cost.shift(5).fillna(cost.transform("first")))
     age = panel["week"] - panel["product_id"].map(catalogue.set_index("product_id")["launch_week"])
     launched_later = panel["launch_date"] > MONDAY
-    panel["usable"] = ~panel["is_stockout"] & ~(launched_later & (age < 10))
+    panel["usable"] = enough_opening_stock(panel) & ~(launched_later & (age < 10))
     return panel
 
 
@@ -100,14 +102,14 @@ def limited(target: np.ndarray, current: np.ndarray, policy: PricingPolicy) -> n
 class PricePilotPricing:
     """The whole product: re-estimate, forecast, optimise, and leave reviewed items alone."""
 
-    def __init__(self, catalogue: pd.DataFrame, forecaster: str) -> None:
-        self.catalogue, self.forecaster = catalogue, forecaster
+    def __init__(self, catalogue: pd.DataFrame, forecaster: str, shared_error: float) -> None:
+        self.catalogue, self.forecaster, self.shared_error = catalogue, forecaster, shared_error
         self.policy = PricingPolicy()
 
     def inputs(self, records: pd.DataFrame, quote: pd.DataFrame) -> pd.DataFrame:
         """What the product's own pipeline would hand to the optimizer today."""
         panel = to_panel(self.catalogue, records)
-        estimates = estimate_elasticities(panel, with_specifications=False).products
+        estimates = estimate_elasticities(panel, False, self.shared_error).products
         frame = build_features(panel)
         data = frame[frame["trainable"]]
         cutoff = panel["week_start"].max() - pd.Timedelta(weeks=7)
@@ -147,6 +149,7 @@ class PricePilotPricing:
             ),
             min_observed_price=ids.map(by_product["net"].min()),
             max_observed_price=ids.map(by_product["list_price"].max()),
+            usual_cost=ids.map(by_product["unit_cost"].median()),
             reference_price=usual_margin_price(
                 products["unit_cost"], ids.map(by_product["margin"].median())
             ),
@@ -202,11 +205,13 @@ def observe(week: int, quote: pd.DataFrame, price: np.ndarray, outcome: pd.DataF
     )
 
 
-def run_once(world: World, contestant: str, luck: int, forecaster: str) -> dict[str, object]:
+def run_once(
+    world: World, contestant: str, luck: int, forecaster: str, shared_error: float
+) -> dict[str, object]:
     """One contestant through the 24 test weeks."""
     world.reset(luck)
     catalogue, records = world.catalogue, world.history
-    policy, system = PricingPolicy(), PricePilotPricing(catalogue, forecaster)
+    policy, system = PricingPolicy(), PricePilotPricing(catalogue, forecaster, shared_error)
     first_week = int(records["week"].max()) + 1
     year = records[records["week"] >= first_week - 52]
     usual = (1 - year["unit_cost"] / year["list_price"]).groupby(year["product_id"]).median()
@@ -247,14 +252,17 @@ def run_once(world: World, contestant: str, luck: int, forecaster: str) -> dict[
     }
 
 
-def run_market(path: Path, index: int, market_seed: int) -> tuple[list[dict], dict]:
+def run_market(
+    path: Path, index: int, market_seed: int, lucks: tuple[int, ...] = LUCK_SEEDS
+) -> tuple[list[dict], dict]:
     """All contestants and luck seeds in one market, plus the accuracy of the first estimates."""
     with threadpool_limits(1):
         world = load_worlds(path)[index](market_seed)
         world.reset(LUCK_SEEDS[0])
         panel = to_panel(world.catalogue, world.history)
         chosen = train_and_select(panel, FORECASTERS)
-        products = estimate_elasticities(panel, with_specifications=False).products
+        shared_error = supplier_bootstrap(panel, draws=60)["std_error"]
+        products = estimate_elasticities(panel, False, shared_error).products
         truth = np.asarray(world.true_elasticity(), dtype=float)
         estimate = products["elasticity"].to_numpy()
         low, high = products["ci_low"].to_numpy(), products["ci_high"].to_numpy()
@@ -264,6 +272,7 @@ def run_market(path: Path, index: int, market_seed: int) -> tuple[list[dict], di
             **base,
             "true_mean": truth.mean(),
             "estimated_mean": estimate.mean(),
+            "shared_std_error": shared_error,
             "mean_absolute_error": np.abs(estimate - truth).mean(),
             "rank_correlation": pd.Series(estimate).corr(pd.Series(truth), method="spearman"),
             "interval_coverage": ((low <= truth) & (truth <= high)).mean(),
@@ -273,8 +282,8 @@ def run_market(path: Path, index: int, market_seed: int) -> tuple[list[dict], di
             "naive_error_4w": test["Seasonal naive"],
         }
         rows = [
-            base | run_once(world, contestant, luck, chosen.model_name)
-            for luck in LUCK_SEEDS
+            base | run_once(world, contestant, luck, chosen.model_name, shared_error)
+            for luck in lucks
             for contestant in (MANAGERS, COST_PLUS, FIXED, PRICEPILOT)
         ]
     return rows, accuracy
@@ -324,11 +333,13 @@ def main() -> None:
     parser.add_argument("--set", default="development", choices=["development", "holdout"])
     parser.add_argument("--label", required=True)
     parser.add_argument("--workers", type=int, default=default_workers())
+    parser.add_argument("--quick", action="store_true", help="one luck seed, for development")
     args = parser.parse_args()
+    lucks = LUCK_SEEDS[:1] if args.quick else LUCK_SEEDS
     count = len(load_worlds(args.worlds))
     with worker_pool(args.workers) as pool:
         jobs = [
-            pool.submit(run_market, args.worlds, index, seed)
+            pool.submit(run_market, args.worlds, index, seed, lucks)
             for index in range(count)
             for seed in MARKET_SEEDS
         ]
@@ -349,7 +360,7 @@ def main() -> None:
             ["git", "describe", "--always", "--dirty"], capture_output=True, text=True, check=False
         ).stdout.strip(),
         "market_seeds": MARKET_SEEDS,
-        "luck_seeds": LUCK_SEEDS,
+        "luck_seeds": lucks,
         "repricing_cost": REPRICING_COST,
         "policy": policy,
     }
