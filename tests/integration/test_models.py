@@ -158,6 +158,18 @@ def test_saved_model_reproduces_the_stored_forecast(trained, store, panel, model
     assert refresh_forecasts(trained, models_dir)["rows"] == len(stored)
 
 
+def test_category_table_shows_the_values_used_for_pricing(estimates) -> None:
+    """Each category's figure is the one its own products are drawn towards."""
+    table = estimates.categories.set_index("category_id")
+    used = estimates.products.groupby("category_id")["category_elasticity"]
+    assert (used.nunique() == 1).all()
+    np.testing.assert_allclose(used.first(), table["elasticity"])
+    assert table["elasticity"].nunique() > 1
+    assert (
+        (table["ci_low"] < table["elasticity"]) & (table["elasticity"] < table["ci_high"])
+    ).all()
+
+
 @pytest.fixture(scope="module")
 def backtest(panel, market, store):
     snapshot = store.load("product_snapshot")

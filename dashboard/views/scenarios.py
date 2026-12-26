@@ -69,7 +69,7 @@ def _controls() -> ScenarioRequest:
 
 
 def _whatif() -> None:
-    st.subheader("What if")
+    ui.section("What if", "Forecast")
     result = simulate_scenario(_inputs(), _controls(), data_origin(get_store()))
     base, shocked, best = result.baseline, result.scenario, result.reoptimized
     columns = st.columns(4)
@@ -121,8 +121,7 @@ def _whatif() -> None:
 
 def _strategies() -> None:
     st.divider()
-    st.subheader("How PricePilot compares with other pricing strategies")
-    st.markdown("<span class='pp-tag'>Simulated on synthetic data</span>", unsafe_allow_html=True)
+    ui.section("How PricePilot compares with other pricing strategies", "Simulation")
     metrics = ui.latest_metrics("simulation")
     if metrics is None:
         st.info("Run `pricepilot evaluate` to simulate the strategies.")
@@ -145,7 +144,7 @@ def _strategies() -> None:
     ]  # fmt: skip
     percent = st.column_config.NumberColumn
     st.dataframe(
-        summary[summary["scenario"] == scenario][columns],
+        summary[summary["scenario"] == scenario][columns].round({"price_changes": 0}),
         hide_index=True,
         column_config={
             "strategy": "Strategy",
@@ -169,23 +168,29 @@ def _strategies() -> None:
 
     losses = strategy_losses(summary)
     if len(losses):
-        st.subheader("Where a simpler strategy did better")
-        st.markdown(
-            "\n".join(
-                f"- **{row.scenario}:** {row.winner} {row.winner_contribution:+.1%} contribution "
-                f"and {row.winner_units:+.1%} units, against {row.own_contribution:+.1%} and "
-                f"{row.own_units:+.1%} for PricePilot."
-                for row in losses.itertuples()
-            )
+        ui.section("Where a simpler strategy did better", "Simulation")
+        st.dataframe(
+            losses,
+            hide_index=True,
+            column_config={
+                "scenario": "Condition",
+                "winner": "Best simple strategy",
+                "winner_contribution": percent("Its contribution", format="percent"),
+                "winner_units": percent("Its units", format="percent"),
+                "own_contribution": percent("PricePilot contribution", format="percent"),
+                "own_units": percent("PricePilot units", format="percent"),
+            },
         )
         st.caption(
+            "Raising every price 5% earns more in the simulator because its customers never leave "
+            "for good, and it costs about a tenth of all units. "
             "PricePilot sends uncertain products to a person and keeps their old price until "
             "someone decides. In a sudden cost jump that delay costs more than the optimizer "
             "earns, so clear the review queue first."
         )
 
     own = summary[summary["strategy"] == "PricePilot"].reset_index(drop=True)
-    st.subheader("PricePilot under every condition tested")
+    ui.section("PricePilot under every condition tested", "Simulation")
     figure = ui.intervals(
         own, "contribution_change_pct", "ci_low", "ci_high", "scenario", [TEAL] * len(own), "+.1%"
     )

@@ -357,15 +357,15 @@ def estimate_elasticities(
             shared_var,
             shift,
         ]
+        center, spread = mean + shift, float(np.sqrt(mean_var + shared_var))
         category_rows.append(
             {
                 "category_id": category_id,
-                "elasticity": fit[term] if term else np.nan,
-                "std_error": std_error,
-                "ci_low": table.loc[term, "ci_low"] if term else np.nan,
-                "ci_high": table.loc[term, "ci_high"] if term else np.nan,
-                "p_value": table.loc[term, "p_value"] if term else np.nan,
-                "pooled_mean": mean + shift,
+                "elasticity": center,  # the value products of this category are drawn towards
+                "std_error": spread,
+                "ci_low": center - _Z95 * spread,
+                "ci_high": center + _Z95 * spread,
+                "regression_estimate": fit[own] if own else np.nan,
                 "prior_weight": prior_weight,
                 "between_product_sd": float(np.sqrt(tau2)),
                 "products": int(members.sum()),

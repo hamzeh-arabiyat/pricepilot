@@ -20,7 +20,8 @@ SERIES = [BLUE, TEAL, AMBER, PURPLE]
 
 POSITIVE = TEAL
 NEGATIVE = AMBER
-DIVERGING = [[0.0, TEAL], [0.5, "#f1f3f6"], [1.0, AMBER]]
+# Light ends, so that dark labels stay readable in every cell.
+DIVERGING = [[0.0, "#8fd0c7"], [0.5, "#f7f8fa"], [1.0, "#eab98a"]]
 
 ACTION_COLORS = {
     "increase": TEAL,
@@ -63,7 +64,14 @@ CSS = """
   [data-testid="stSidebar"] [data-testid="stCaptionContainer"] * {color: #d3dce8 !important;}
   [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {opacity: 1;}
   .pp-note {color: #52627a; font-size: 0.92rem; margin: 0 0 0.9rem 0;}
-  .pp-tag {display: inline-block; padding: 0.1rem 0.55rem; border-radius: 0.3rem;
-           background: #e8eef5; color: #14284b; font-size: 0.78rem; font-weight: 600;}
+  [data-testid="stMain"] [data-testid="stCaptionContainer"] {opacity: 1;}
+  [data-testid="stMain"] [data-testid="stCaptionContainer"] p {color: #52627a;}
+  /* Below a wide desktop, columns wrap: charts and tables take a full row, cards share one. */
+  @media (max-width: 1250px) {
+    [data-testid="stHorizontalBlock"] {flex-wrap: wrap;}
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {min-width: 11.5rem;}
+    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:has([data-testid="stPlotlyChart"],
+      [data-testid="stDataFrame"]) {min-width: 100%;}
+  }
 </style>
 """

@@ -17,8 +17,9 @@ PAGES = {
     "competitor_intelligence": "competitors",
     "demand_elasticity": "demand",
     "scenario_simulator": "scenarios",
-    "ai_assistant": "assistant",
+    "pricing_assistant": "assistant",
     "governance": "governance",
+    "company_data": "data",
 }
 
 
@@ -56,7 +57,7 @@ def main() -> None:
             page.set_viewport_size({"width": 1440, "height": 1000})
             page.goto(f"{args.url}/{path}")
             _settle(page)
-            if name == "ai_assistant":
+            if name == "pricing_assistant":
                 page.get_by_role("button", name="Which prices should we raise first?").click()
                 _settle(page)
             height = page.evaluate(

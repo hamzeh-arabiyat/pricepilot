@@ -29,7 +29,7 @@ FEATURE_LABELS = {
 def _forecasts(simulation: dict | None) -> None:
     metrics = ui.latest_metrics("forecast")
     comparison = pd.DataFrame(metrics["comparison"])
-    st.subheader("Forecast accuracy on held-out weeks")
+    ui.section("Forecast accuracy on held-out weeks", "Forecast")
     left, right = st.container(), st.container()  # stacked: the table needs the full width
     with left:
         figure = go.Figure(
@@ -110,7 +110,7 @@ def _where_it_fails() -> None:
     holdout, products = ui.load("forecast_holdout"), ui.load("product_snapshot")
     if holdout.empty:
         return
-    st.subheader("Where the forecast is weak")
+    ui.section("Where the forecast is weak", "Forecast")
     number = st.column_config.NumberColumn
     shared = {
         "products": number("Products"),
@@ -137,8 +137,28 @@ def _where_it_fails() -> None:
     )
 
 
+def _specifications() -> None:
+    metrics = ui.latest_metrics("elasticity")
+    frame, bootstrap = pd.DataFrame(metrics["specifications"]), metrics["supplier_bootstrap"]
+    frame["label"] = frame["specification"].str.replace(" (preferred)", "", regex=False)
+    colors = [CONTEXT] * (len(frame) - 1) + [TEAL]
+    figure = ui.intervals(frame, "elasticity", "ci_low", "ci_high", "label", colors, ".2f")
+    figure.update_xaxes(title="Average price elasticity")
+    ui.section("Why the elasticity method matters", "Estimate")
+    ui.show(figure, "specifications", "Average elasticity under four model specifications", 360)
+    st.caption(
+        "The same data gives very different answers. Simple regression understates price "
+        "sensitivity because managers raise prices when demand is strong. The preferred model "
+        "uses supplier cost changes to separate the two. "
+        f"Its average is {frame['elasticity'].iloc[-1]:.2f}, with a 95% interval of "
+        f"{bootstrap['ci_low']:.2f} to {bootstrap['ci_high']:.2f}. That interval comes from "
+        f"resampling the {bootstrap['suppliers']} suppliers, because their cost changes hit many "
+        "products at once. The other three treat products as independent."
+    )
+
+
 def _truth(simulation: dict | None) -> None:
-    st.subheader("Elasticity estimates against the hidden truth")
+    ui.section("Elasticity estimates against the hidden truth", "Simulation")
     if simulation is None:
         st.info("Run `pricepilot evaluate` to score the estimates.")
         return
@@ -166,7 +186,7 @@ def _truth(simulation: dict | None) -> None:
 
 
 def _quality() -> None:
-    left, right = st.columns([1, 1.6])
+    left, right = st.columns(2)
     with left:
         st.subheader("Rejected input rows")
         issues = ui.load("data_quality")
@@ -180,7 +200,9 @@ def _quality() -> None:
                     "table_name": "Table",
                     "rule": "Rule",
                     "rows_rejected": "Rows",
-                    "last_detected": st.column_config.DatetimeColumn("Last seen", format=TIMESTAMP),
+                    "last_detected": st.column_config.DatetimeColumn(
+                        "Last seen", format="YYYY-MM-DD"
+                    ),
                 },
             )
     with right:
@@ -245,6 +267,7 @@ def render() -> None:
     simulation = ui.latest_metrics("simulation")
     _forecasts(simulation)
     _where_it_fails()
+    _specifications()
     _truth(simulation)
     _controls()
     _quality()

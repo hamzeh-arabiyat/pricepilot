@@ -34,7 +34,7 @@ def _heatmap() -> None:
     )
     figure.update_xaxes(side="top", showgrid=False)
     figure.update_yaxes(showgrid=False)
-    st.subheader("Price index by category and competitor")
+    ui.section("Price index by category and competitor", "History")
     ui.show(figure, "index", "Heatmap of our price index against each competitor", 400)
     st.caption(
         "100 means equal prices. Orange means we cost more and teal means we cost less. "
@@ -44,7 +44,7 @@ def _heatmap() -> None:
 
 def _trend() -> None:
     trend = ui.load("competitor_price_trend")
-    st.subheader("Price position over time")
+    ui.section("Price position over time", "History")
     category = st.selectbox("Category", sorted(trend["category_name"].unique()), key="trend_cat")
     rows = trend[trend["category_name"] == category]
     figure = go.Figure(
@@ -69,7 +69,7 @@ def _trend() -> None:
 
 def _moves() -> None:
     alerts = ui.load("competitor_alerts")
-    st.subheader("Large moves in the latest feed")
+    ui.section("Large moves in the latest feed", "History")
     if alerts.empty:
         st.info("No large competitor moves were found.")
         return

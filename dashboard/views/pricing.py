@@ -76,7 +76,7 @@ def _summary(frame: pd.DataFrame, catalogue_units: float) -> None:
         "Effect on total units",
         f"{totals['units_change_pct']:+.1%}",
         help="Effect of the proposed changes in this selection on units across the whole "
-        "catalogue. The portfolio floor keeps units within 3% of what usual margins would sell.",
+        "catalogue. The volume floor counts products by value, so units can move a little more.",
     )
 
 
@@ -101,7 +101,7 @@ def _scatter(frame: pd.DataFrame) -> None:
         )
     figure.update_xaxes(tickformat="+.0%", title="Recommended price change")
     figure.update_yaxes(tickformat="$,.0f", title="Projected contribution, 4 weeks")
-    st.subheader("Size of change and expected gain")
+    ui.section("Size of change and expected gain", "Forecast")
     ui.show(figure, "impact", "Scatter of price change against projected contribution gain", 340)
 
 
@@ -115,8 +115,24 @@ def _table(frame: pd.DataFrame) -> list[int]:
     money = {"format": "dollar"}
     number = st.column_config.NumberColumn
     event = st.dataframe(
-        frame[columns].assign(action=frame["action"].map(ui.ACTION_LABELS)),
+        frame[columns].assign(
+            action=frame["action"].map(ui.ACTION_LABELS),
+            probability_of_gain=frame["probability_of_gain"].clip(upper=0.99),
+        ),
         hide_index=True,
+        column_order=[
+            "sku",
+            "product_name",
+            "action",
+            "current_price",
+            "recommended_price",
+            "price_change_pct",
+            "profit_impact",
+            "profit_impact_low",
+            "profit_impact_high",
+            "probability_of_gain",
+            "risk",
+        ],
         height=380,
         on_select="rerun",
         selection_mode="multi-row",
@@ -126,17 +142,21 @@ def _table(frame: pd.DataFrame) -> list[int]:
             "product_name": st.column_config.TextColumn("Product", width="medium"),
             "category_name": "Category",
             "action": "Action",
-            "current_price": number("Current", **money),
-            "recommended_price": number("Recommended", **money),
+            "current_price": number("Now", **money),
+            "recommended_price": number("New", **money),
             "price_change_pct": number("Change", format="percent"),
             "competitor_avg_price": number("Competitor avg", **money),
             "elasticity": number("Elasticity", format="%.2f"),
             "current_margin_pct": number("Contribution margin now", format="percent"),
             "projected_margin_pct": number("Projected margin", format="percent"),
-            "profit_impact": number("Gain, 4 weeks", **money),
-            "profit_impact_low": number("Low (5%)", **money),
-            "profit_impact_high": number("High (95%)", **money),
-            "probability_of_gain": number("Chance of gain", format="percent"),
+            "profit_impact": number("Gain", help="Contribution over four weeks", **money),
+            "profit_impact_low": number("Low", **money),
+            "profit_impact_high": number("High", **money),
+            "probability_of_gain": number(
+                "Chance",
+                format="percent",
+                help="Modeled chance that contribution rises. 99% is the most that is shown.",
+            ),
             "confidence": "Confidence",
             "risk": "Risk",
             "status": "Status",
@@ -403,7 +423,7 @@ def render() -> None:
         st.info("No recommendations match these filters.")
         return
     _summary(frame, everything["current_demand"].sum())
-    st.subheader("Recommendations")
+    ui.section("Recommendations", "Forecast")
     st.caption(
         "Select one row to see its price curve and decide. Select several to decide together. "
         + EVIDENCE_NOTE

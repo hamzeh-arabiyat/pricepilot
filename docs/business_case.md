@@ -24,7 +24,7 @@ Each week a pricing manager must choose which of 1,000 prices to change, by how 
 | What did competitors do, and does it matter? | Competitor Intelligence |
 | How sensitive are customers, and how sure are we? | Demand and Elasticity |
 | What happens if costs rise or a rival cuts prices? | Scenario Simulator |
-| Can I ask in plain English? | AI Pricing Assistant |
+| Can I ask in plain English? | Pricing Assistant |
 | Can I trust the models? | Model Performance and Governance |
 
 The tool never changes a price. A person approves or rejects each recommendation, and an append-only table records who decided and why.

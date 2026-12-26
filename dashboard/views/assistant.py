@@ -1,4 +1,4 @@
-"""AI Pricing Assistant: questions, answers and the weekly report."""
+"""Pricing Assistant: questions, answers and the weekly report."""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ def render() -> None:
         else "Offline mode: fixed rules read the question and fill a template with current "
         "figures. No AI model is used until an API key is set and AI is switched on."
     )
-    ui.header("AI Pricing Assistant", note)
+    ui.header("Pricing Assistant", note)
     ask, weekly = st.tabs(["Ask a question", "Weekly report"])
     with ask:
         _chat(assistant)

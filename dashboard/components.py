@@ -19,6 +19,7 @@ from pricepilot.services.store import get_store
 
 CACHE_SECONDS = 300
 CHART_CONFIG = {"displayModeBar": False}
+KINDS = {"History": "gray", "Forecast": "blue", "Estimate": "violet", "Simulation": "orange"}
 ACTION_LABELS = {
     "increase": "Increase",
     "decrease": "Decrease",
@@ -104,6 +105,11 @@ def header(title: str, note: str) -> None:
     """Page title with a one-line explanation."""
     st.title(title)
     st.markdown(f'<p class="pp-note">{note}</p>', unsafe_allow_html=True)
+
+
+def section(title: str, kind: str) -> None:
+    """Section heading that says what the numbers are: History, Forecast, Estimate, Simulation."""
+    st.subheader(f"{title} :{KINDS[kind]}-badge[{kind}]")
 
 
 def kpi(column: st.delta_generator.DeltaGenerator, label: str, value: str, **options) -> None:

@@ -31,7 +31,7 @@ PAGES = [
     st.Page(competitors.render, title="Competitor Intelligence", url_path="competitors"),
     st.Page(demand.render, title="Demand and Elasticity", url_path="demand"),
     st.Page(scenarios.render, title="Scenario Simulator", url_path="scenarios"),
-    st.Page(assistant.render, title="AI Pricing Assistant", url_path="assistant"),
+    st.Page(assistant.render, title="Pricing Assistant", url_path="assistant"),
     st.Page(governance.render, title="Model Performance and Governance", url_path="governance"),
     st.Page(company_data.render, title="Company Data", url_path="data"),
 ]

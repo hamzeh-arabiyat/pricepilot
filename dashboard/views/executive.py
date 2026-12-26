@@ -7,7 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from dashboard import components as ui
-from dashboard.theme import BLUE, CONTEXT, TEAL
+from dashboard.theme import BLUE, TEAL
 from pricepilot.analytics.metrics import overview, recommendation_totals
 from pricepilot.analytics.segmentation import segment_products, segment_summary
 from pricepilot.reporting.pdf import build_executive_report
@@ -78,7 +78,7 @@ def _attention() -> None:
         (totals["pending"], "price recommendations wait for a decision", "pricing"),
         (int(alerts["needs_review"].sum()), "competitor moves to check", "competitors"),
         (int(health.get("At risk", 0)), "products likely to run out", "demand"),
-        (gaps, "products whose cost rose faster than their price", "pricing"),
+        (gaps, "cost rises not yet in the price", "pricing"),
     ]
     for count, text, page in rows:
         ui.link(page, f"**{count:,}** {text}")
@@ -100,7 +100,7 @@ def _trend() -> None:
         )
     figure.update_layout(hovermode="x unified")
     figure.update_yaxes(tickformat="$~s", rangemode="tozero")
-    st.subheader("Weekly revenue and gross profit")
+    ui.section("Weekly revenue and gross profit", "History")
     ui.show(figure, "trend", "Line chart of weekly revenue and gross profit, four-week average")
     st.caption("Four-week moving average.")
 
@@ -120,7 +120,7 @@ def _bridges() -> None:
             pvm["revenue_current"],
         ]
         measures = ["absolute", *["relative"] * 5, "total"]
-        st.subheader("Why revenue changed against last year")
+        ui.section("Why revenue changed against last year", "History")
         figure = ui.waterfall(labels, values, measures, ui.compact)
         low = 0.85 * min(pvm["revenue_prior"], pvm["revenue_current"])
         top = 1.04 * (pvm["revenue_prior"] + max(pvm["price_effect"], 0))
@@ -132,7 +132,7 @@ def _bridges() -> None:
         effects = bridge[["price_effect_pp", "cost_effect_pp", "mix_effect_pp"]].sum()
         frame = pd.DataFrame({"driver": ["Price", "Product cost", "Mix"], "points": effects.values})
         before, after = bridge[["total_margin_prior_pct", "total_margin_current_pct"]].iloc[0]
-        st.subheader("Why gross margin changed in the last four weeks")
+        ui.section("Why gross margin changed in the last four weeks", "History")
         figure = ui.bars(
             frame,
             "points",
@@ -151,7 +151,7 @@ def _categories() -> None:
     frame = ui.load("category_profitability")
     left, right = st.columns([1, 1.4])
     with left:
-        st.subheader("Contribution by category")
+        ui.section("Contribution by category", "History")
         figure = ui.bars(
             frame,
             "contribution",
@@ -162,7 +162,7 @@ def _categories() -> None:
         )
         ui.show(figure, "categories", "Bars of contribution by product category", 390)
     with right:
-        st.subheader("Category detail, last 13 weeks")
+        ui.section("Category detail, last 13 weeks", "History")
         table = frame[
             ["category_name", "revenue", "revenue_yoy", "contribution", "gross_margin_pct"]
         ]
@@ -185,18 +185,17 @@ def _categories() -> None:
 def _segments() -> None:
     segments = segment_products(get_store())
     summary = segment_summary(segments)
-    st.subheader("Product segments")
+    ui.section("Product segments", "History")
     st.markdown(
         '<p class="pp-note">Each product is rated on margin, volume and price sensitivity. The '
         "segment suggests where to look first. The optimizer sets the price.</p>",
         unsafe_allow_html=True,
     )
     st.dataframe(
-        summary,
+        summary.drop(columns="posture"),
         hide_index=True,
         column_config={
             "segment": "Segment",
-            "posture": st.column_config.TextColumn("Default pricing posture", width="large"),
             "products": "Products",
             "revenue": st.column_config.NumberColumn("Revenue", format="dollar"),
             "contribution": st.column_config.NumberColumn("Contribution", format="dollar"),
@@ -206,35 +205,8 @@ def _segments() -> None:
     ui.download(segments, "segments", "Download product segments")
 
 
-def _abc() -> None:
-    abc = ui.load("abc_analysis").sort_values("cumulative_share")
-    share = (abc.reset_index(drop=True).index + 1) / len(abc)
-    figure = go.Figure(
-        go.Scatter(
-            x=share,
-            y=abc["cumulative_share"],
-            line={"color": BLUE, "width": 2.4},
-            hovertemplate="Top %{x:.0%} of products make %{y:.0%} of revenue<extra></extra>",
-        )
-    )
-    for level, name in ((0.8, "A"), (0.95, "B")):
-        figure.add_hline(
-            y=level, line={"color": CONTEXT, "width": 1, "dash": "dot"},
-            annotation_text=f"Class {name} up to {level:.0%}", annotation_position="bottom right",
-        )  # fmt: skip
-    figure.update_xaxes(tickformat=".0%", title="Share of products", range=[0, 1])
-    figure.update_yaxes(tickformat=".0%", title="Share of revenue", range=[0, 1.02])
-    counts = abc["abc_class"].value_counts()
-    st.subheader("Revenue concentration (ABC analysis)")
-    ui.show(figure, "abc", "Cumulative revenue share by share of products")
-    st.caption(
-        f"{counts['A']} products are class A (first 80% of revenue), {counts['B']} class B and "
-        f"{counts['C']} class C."
-    )
-
-
 def _regions() -> None:
-    st.subheader("Regions")
+    ui.section("Regions", "History")
     st.dataframe(
         ui.load("regional_performance").drop(columns="contribution"),
         hide_index=True,
@@ -276,8 +248,4 @@ def render() -> None:
     _bridges()
     _categories()
     _segments()
-    left, right = st.columns(2)
-    with left:
-        _abc()
-    with right:
-        _regions()
+    _regions()

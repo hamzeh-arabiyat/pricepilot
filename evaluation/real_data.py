@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from pricepilot.forecasting.health import interval_coverage
 from pricepilot.forecasting.training import forecast_metrics, train_and_select
 
 TEST_WEEKS = 12
@@ -113,6 +114,9 @@ def score(results) -> dict[str, object]:
         "chosen": results.model_name,
         "models": results.comparison.to_dict("records"),
         "four_week": forecast_metrics(totals["units"], totals["prediction"]),
+        "ranges": interval_coverage(
+            scored.rename(columns={"units": "actual_units", "prediction": "forecast_units"})
+        )["coverage"],
         "by_volume": {
             str(k): {"blocks": len(g), **forecast_metrics(g["units"], g["prediction"])}
             for k, g in totals.groupby(tier, observed=True)

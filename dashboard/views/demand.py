@@ -13,7 +13,7 @@ RELIABILITY = {"high": TEAL, "medium": BLUE, "low": AMBER}
 
 
 def _product_forecast() -> None:
-    st.subheader("Product demand and forecast")
+    ui.section("Product demand and forecast", "Forecast")
     snapshot = ui.load("product_snapshot").sort_values("revenue_13w", ascending=False)
     labels = (snapshot["product_name"] + " (" + snapshot["sku"] + ")").tolist()
     chosen = st.selectbox("Product, by recent revenue", labels, key="forecast_product")
@@ -63,37 +63,20 @@ def _category_elasticity() -> None:
         frame, "elasticity", "ci_low", "ci_high", "category_name", [BLUE] * len(frame), ".2f"
     )
     figure.update_xaxes(title="Price elasticity (further left means more price sensitive)")
-    st.subheader("Price sensitivity by category")
+    ui.section("Price sensitivity by category", "Estimate")
     ui.show(figure, "category_elasticity", "Category elasticities with 95% intervals", 360)
+    average, bootstrap = metrics["specifications"][-1], metrics["supplier_bootstrap"]
     st.caption(
-        "A value of -2.5 means a 1% price increase lowers units by about 2.5%. Category intervals "
-        "treat products as independent, so they are somewhat too narrow."
-    )
-
-
-def _specifications() -> None:
-    metrics = ui.latest_metrics("elasticity")
-    frame, bootstrap = pd.DataFrame(metrics["specifications"]), metrics["supplier_bootstrap"]
-    frame["label"] = frame["specification"].str.replace(" (preferred)", "", regex=False)
-    colors = [CONTEXT] * (len(frame) - 1) + [TEAL]
-    figure = ui.intervals(frame, "elasticity", "ci_low", "ci_high", "label", colors, ".2f")
-    figure.update_xaxes(title="Average price elasticity")
-    st.subheader("Why the method matters")
-    ui.show(figure, "specifications", "Average elasticity under four model specifications", 360)
-    st.caption(
-        "The same data gives very different answers. Simple regression understates price "
-        "sensitivity because managers raise prices when demand is strong. The preferred model "
-        "uses supplier cost changes to separate the two. "
-        f"Its average is {frame['elasticity'].iloc[-1]:.2f}, with a 95% interval of "
-        f"{bootstrap['ci_low']:.2f} to {bootstrap['ci_high']:.2f}. That interval comes from "
-        f"resampling the {bootstrap['suppliers']} suppliers, because their cost changes hit many "
-        "products at once. The other three treat products as independent."
+        f"The average across all products is {average['elasticity']:.2f}, with a 95% interval of "
+        f"{bootstrap['ci_low']:.2f} to {bootstrap['ci_high']:.2f}. "
+        "A value of -2.5 means a 1% price increase lowers units by about 2.5%. Categories whose "
+        "intervals overlap cannot be ranked with confidence."
     )
 
 
 def _products() -> None:
     frame = ui.load("elasticities")
-    st.subheader("Product estimates")
+    ui.section("Product estimates", "Estimate")
     counts = frame["reliability"].value_counts()
     columns = st.columns(3)
     for column, level, meaning in zip(
@@ -134,7 +117,7 @@ def _products() -> None:
             ]
         ]  # fmt: skip
         st.dataframe(
-            shown,
+            shown.drop(columns="source"),
             hide_index=True,
             height=285,
             column_config={
@@ -153,7 +136,6 @@ def _products() -> None:
                     help="How much the blended estimate relies on the product's own data.",
                 ),
                 "reliability": "Reliability",
-                "source": "Source",
             },
         )
         ui.download(shown, "elasticities")
@@ -166,11 +148,7 @@ def render() -> None:
         "What we expect to sell at today's prices, and how demand should respond if prices change.",
     )
     _product_forecast()
-    left, right = st.columns(2)
-    with left:
-        _category_elasticity()
-    with right:
-        _specifications()
+    _category_elasticity()
     _products()
     with st.expander("How to read these estimates"):
         st.markdown(
