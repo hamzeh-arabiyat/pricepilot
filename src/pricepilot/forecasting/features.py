@@ -25,6 +25,7 @@ LAGGED_FEATURES = [
     "national_mean_4",
     "national_mean_13",
     "category_trend",
+    "season_last_year",
     "competitor_gap",
     "weeks_of_supply",
     "stockout_share_4",
@@ -72,6 +73,18 @@ def as_forecast(rows: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def _season_last_year(frame: pd.DataFrame, demand: pd.Series) -> pd.Series:
+    """Category demand one year before the target week, relative to the 13 weeks a forecast for
+    that week would have looked back on. NaN without enough history."""
+    weekly = demand.groupby([frame["category_id"], frame["week_start"]]).mean().unstack(0)
+    weekly = weekly.reindex(pd.date_range(weekly.index.min(), weekly.index.max(), freq="7D"))
+    around = weekly.rolling(3, center=True, min_periods=2).mean()
+    before = weekly.shift(HORIZON).rolling(13, min_periods=8).mean()
+    ratio = (around / before.where(before > 0)).shift(52)
+    wanted = pd.MultiIndex.from_arrays([frame["week_start"], frame["category_id"]])
+    return pd.Series(ratio.stack().reindex(wanted).to_numpy(), index=frame.index)
+
+
 def build_features(panel: pd.DataFrame) -> pd.DataFrame:
     """Add model features to a prepared panel (one row per product, region and week)."""
     frame = panel.sort_values(["product_id", "region_id", "week_start"], ignore_index=True)
@@ -99,6 +112,8 @@ def build_features(panel: pd.DataFrame) -> pd.DataFrame:
         "mean"
     ).clip(lower=0.01)
 
+    frame["season_last_year"] = _season_last_year(frame, demand)
+
     log_gap = frame["log_list_price"] - np.log(frame["competitor_price"])
     frame["competitor_gap"] = log_gap.groupby(keys).shift(HORIZON)
     stock = frame["on_hand_start"].groupby(keys).shift(HORIZON)
@@ -120,6 +135,9 @@ def build_features(panel: pd.DataFrame) -> pd.DataFrame:
 
     same_week_last_year = demand.groupby(keys).shift(52)
     frame["seasonal_naive"] = same_week_last_year.fillna(frame["mean_13"])
+    # The recent average, moved by what the category did at this time last year.
+    season = frame["season_last_year"].fillna(1.0)
+    frame["seasonal_average"] = frame["mean_13"] * season.clip(0.4, 2.5)
     frame["trainable"] = (
         frame["units"].notna() & ~frame["is_stockout"].astype(bool) & frame["mean_13"].notna()
     )

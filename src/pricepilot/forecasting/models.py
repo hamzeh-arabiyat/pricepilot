@@ -7,6 +7,7 @@ from typing import Protocol
 
 import numpy as np
 import pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
@@ -18,6 +19,7 @@ from xgboost import XGBRegressor
 from pricepilot.forecasting.features import CATEGORICAL_FEATURES, FEATURES
 
 COUNT_FEATURES = [f for f in FEATURES if f.startswith(("lag_", "mean_", "national_"))]
+SEGMENT = ["category_id", "region_id"]
 SEASONAL = ["season_sin_1", "season_cos_1", "season_sin_2", "season_cos_2"]
 
 
@@ -39,7 +41,7 @@ class ColumnForecast:
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
-        return frame[self.column].to_numpy(dtype=float)
+        return frame[self.column].fillna(0.0).to_numpy(dtype=float)
 
 
 class LearnedForecast:
@@ -60,14 +62,33 @@ def _log_counts(values: np.ndarray) -> np.ndarray:
     return np.log(np.asarray(values, dtype=float) + 0.25)
 
 
-def _category_seasonality(frame: pd.DataFrame) -> np.ndarray:
-    """Interact seasonal waves with category-by-region so each segment keeps its own season."""
-    segment = frame["category_id"].astype(int) * 10 + frame["region_id"].astype(int)
-    dummies = segment.to_numpy()[:, None] == np.array(
-        [c * 10 + r for c in range(1, 11) for r in range(1, 5)]
-    )
-    waves = frame[SEASONAL].to_numpy(dtype=float)
-    return np.concatenate([dummies * waves[:, [k]] for k in range(waves.shape[1])], axis=1)
+class SegmentSeasons(TransformerMixin, BaseEstimator):
+    """Seasonal waves for every category and region seen in training."""
+
+    def fit(self, frame: pd.DataFrame, target: np.ndarray | None = None) -> SegmentSeasons:
+        self.segments_ = pd.MultiIndex.from_frame(frame[SEGMENT]).unique().sort_values()
+        return self
+
+    def transform(self, frame: pd.DataFrame) -> np.ndarray:
+        position = self.segments_.get_indexer(pd.MultiIndex.from_frame(frame[SEGMENT]))
+        dummies = position[:, None] == np.arange(len(self.segments_))
+        waves = frame[SEASONAL].to_numpy(dtype=float)
+        return np.concatenate([dummies * waves[:, [k]] for k in range(waves.shape[1])], axis=1)
+
+
+class Blend:
+    """Plain average of two forecasts. Their errors partly cancel."""
+
+    def __init__(self, *parts: Forecaster) -> None:
+        self.parts = parts
+
+    def fit(self, frame: pd.DataFrame, target: np.ndarray) -> Blend:
+        for part in self.parts:
+            part.fit(frame, target)
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        return np.mean([part.predict(frame) for part in self.parts], axis=0)
 
 
 def poisson_regression() -> LearnedForecast:
@@ -78,20 +99,18 @@ def poisson_regression() -> LearnedForecast:
         if f not in COUNT_FEATURES and f not in CATEGORICAL_FEATURES and f not in SEASONAL
     ]
     log_counts = make_pipeline(
-        SimpleImputer(strategy="constant", fill_value=0.0),
+        SimpleImputer(strategy="constant", fill_value=0.0, keep_empty_features=True),
         FunctionTransformer(_log_counts),
         StandardScaler(),
     )
+    # A business may not track rivals or stock at all; such a column becomes a constant.
+    fill_gaps = SimpleImputer(strategy="median", keep_empty_features=True)
     transform = ColumnTransformer(
         [
             ("counts", log_counts, COUNT_FEATURES),
-            ("other", make_pipeline(SimpleImputer(strategy="median"), StandardScaler()), other),
+            ("other", make_pipeline(fill_gaps, StandardScaler()), other),
             ("category", OneHotEncoder(handle_unknown="ignore"), CATEGORICAL_FEATURES),
-            (
-                "season",
-                FunctionTransformer(_category_seasonality),
-                [*SEASONAL, "category_id", "region_id"],
-            ),
+            ("season", SegmentSeasons(), [*SEASONAL, *SEGMENT]),
         ],
         sparse_threshold=0,
     )
@@ -143,7 +162,11 @@ def xgboost() -> LearnedForecast:
 CANDIDATES: dict[str, Callable[[], Forecaster]] = {
     "Seasonal naive": lambda: ColumnForecast("seasonal_naive"),
     "13-week moving average": lambda: ColumnForecast("mean_13"),
+    "Seasonal moving average": lambda: ColumnForecast("seasonal_average"),
     "Poisson regression": poisson_regression,
+    "Poisson and seasonal average": lambda: Blend(
+        poisson_regression(), ColumnForecast("seasonal_average")
+    ),
     "Random forest": random_forest,
     "XGBoost": xgboost,
 }

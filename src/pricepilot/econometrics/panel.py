@@ -10,6 +10,7 @@ from pricepilot.database.queries import read_sql
 
 LAUNCH_RAMP_WEEKS = 10
 INSTRUMENT_LAG_WEEKS = 5
+STOCK_CHECK_WEEKS = 13
 
 _PANEL_SQL = """
 SELECT w.product_id, w.region_id, w.week_start, p.category_id, p.supplier_id, p.brand_tier,
@@ -73,6 +74,23 @@ def prepare_panel(panel: pd.DataFrame, quotes: pd.DataFrame) -> pd.DataFrame:
     ramping = (launch > first_week) & (
         panel["week_start"] < launch + pd.Timedelta(weeks=LAUNCH_RAMP_WEEKS)
     )
-    # Stockout weeks understate demand; launch weeks are still building distribution.
-    panel["usable"] = ~panel["is_stockout"].astype(bool) & ~ramping
+    # Launch weeks are still building distribution.
+    panel["usable"] = enough_opening_stock(panel) & ~ramping
     return panel
+
+
+def enough_opening_stock(panel: pd.DataFrame) -> pd.Series:
+    """Weeks that opened with enough stock to make running out unlikely.
+
+    Dropping only the weeks that did run out would select on demand itself: weeks with high
+    demand would go missing and customers would look less price-sensitive than they are. The
+    threshold uses past sales only: their mean plus two standard deviations of the noise typical
+    of weekly unit sales. Unknown stock is treated as sufficient.
+    """
+    keys = [panel["product_id"], panel["region_id"]]
+    past = panel["units"].astype(float).groupby(keys).shift(1)
+    mean = past.groupby(keys).rolling(STOCK_CHECK_WEEKS, min_periods=1).mean()
+    mean = mean.reset_index(level=[0, 1], drop=True).reindex(panel.index)
+    mean = mean.fillna(panel["units"])  # first week of each series
+    needed = mean + 2 * np.sqrt(mean + 0.15 * mean**2 + 0.1)
+    return panel["on_hand_start"].isna() | (panel["on_hand_start"] >= needed)

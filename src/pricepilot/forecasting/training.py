@@ -19,11 +19,11 @@ from pricepilot.forecasting.features import (
     as_forecast,
     build_features,
 )
-from pricepilot.forecasting.models import CANDIDATES, Forecaster, LearnedForecast
+from pricepilot.forecasting.models import CANDIDATES, ColumnForecast, Forecaster
 
 logger = logging.getLogger(__name__)
 
-TEST_WEEKS = 13
+TEST_WEEKS = 12
 FOLDS = 4
 SIMPLICITY_TOLERANCE = 0.01  # a complex model must beat a simpler one by more than 1% of WAPE
 
@@ -99,10 +99,11 @@ def train_and_select(panel: pd.DataFrame, models: list[str] | None = None) -> Fo
         for name in names:
             _, prediction = _fit_predict(name, train, valid)
             metrics = forecast_metrics(valid["units"], prediction)
+            metrics["wape_4w"] = four_week_metrics(valid.assign(prediction=prediction))["wape"]
             fold_rows.append({"model": name, "fold": fold + 1, "origin": start, **metrics})
     folds = pd.DataFrame(fold_rows)
-    cv = folds.groupby("model")[["mae", "rmse", "wape", "bias"]].mean()
-    selected = select_model(cv["wape"])
+    cv = folds.groupby("model")[["mae", "rmse", "wape", "bias", "wape_4w"]].mean()
+    selected = select_model(cv["wape_4w"])  # prices are set on four-week totals
 
     train, test = _origin_split(frame, test_start, TEST_WEEKS)
     rows, fitted, predictions = [], {}, {}
@@ -159,13 +160,13 @@ def permutation_importance(
     model: Forecaster, test: pd.DataFrame, max_rows: int = 20_000
 ) -> pd.DataFrame:
     """Rise in WAPE when one feature is shuffled. Works for any model."""
-    if not isinstance(model, LearnedForecast):
+    if isinstance(model, ColumnForecast):
         return pd.DataFrame(columns=["feature", "wape_increase"])
     rng = np.random.default_rng(0)
-    sample = test.sample(min(len(test), max_rows), random_state=0)
+    sample = as_forecast(test.sample(min(len(test), max_rows), random_state=0))
     base = forecast_metrics(sample["units"], model.predict(sample))["wape"]
     rows = []
-    for feature in FEATURES:
+    for feature in [f for f in FEATURES if sample[f].nunique() > 1]:
         shuffled = sample.copy()
         shuffled[feature] = sample[feature].to_numpy()[rng.permutation(len(sample))]
         wape = forecast_metrics(sample["units"], model.predict(shuffled))["wape"]
@@ -194,7 +195,8 @@ def save_model(results: ForecastResults, directory: Path) -> Path:
         "saved_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "horizon_weeks": HORIZON,
         "features": FEATURES,
-        "selection_rule": f"simplest model within {SIMPLICITY_TOLERANCE:.0%} of the best CV WAPE",
+        "selection_rule": f"simplest model within {SIMPLICITY_TOLERANCE:.0%} of the best "
+        "four-week validation WAPE",
         "comparison": results.comparison.round(4).to_dict(orient="records"),
         "relative_error": results.relative_error,
         "data": "synthetic",

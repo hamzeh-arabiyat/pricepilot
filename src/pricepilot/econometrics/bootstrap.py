@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from threadpoolctl import threadpool_limits
 
-from pricepilot.econometrics.elasticity import fit_average_elasticity
+from pricepilot.econometrics.elasticity import NO_EVIDENCE, fit_average_elasticity
 from pricepilot.parallel import worker_pool
 
 DRAWS = 200
@@ -30,7 +30,7 @@ def _draw(seed: int) -> float:
     chosen = np.random.default_rng(seed).integers(0, len(_suppliers), len(_suppliers))
     # A supplier drawn twice counts as two suppliers, so its products need new ids.
     parts = [
-        _suppliers[i].assign(product_id=_suppliers[i]["product_id"] + 100_000 * copy)
+        _suppliers[i].assign(product_id=_suppliers[i]["product_id"] + 10_000_000 * copy)
         for copy, i in enumerate(chosen)
     ]
     with threadpool_limits(1):
@@ -48,11 +48,15 @@ def supplier_bootstrap(
     else:
         with worker_pool(workers, initializer=_init, initargs=(suppliers,)) as pool:
             estimates = list(pool.map(_draw, range(draws)))
+    estimates = [e for e in estimates if np.isfinite(e)]  # draws without any cost change
+    if len(estimates) < draws / 2:
+        return {"std_error": NO_EVIDENCE, "ci_low": None, "ci_high": None,
+                "suppliers": len(suppliers), "draws": len(estimates)}  # fmt: skip
     low, high = np.quantile(estimates, [0.025, 0.975])
     return {
         "std_error": float(np.std(estimates, ddof=1)),
         "ci_low": float(low),
         "ci_high": float(high),
         "suppliers": len(suppliers),
-        "draws": draws,
+        "draws": len(estimates),
     }

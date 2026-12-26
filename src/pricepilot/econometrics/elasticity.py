@@ -9,6 +9,8 @@
 3. Product model: hold the controls fixed and re-estimate each product's own price slope.
 4. Partial pooling: shrink noisy product slopes towards their category mean. Uncertainty in the
    shared controls moves every product together, so it is added back to each interval.
+5. Outside evidence: where that shared uncertainty is large, category means move towards the
+   average elasticity published for other businesses. With ample data they hardly move.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from scipy import stats
 
 from pricepilot.econometrics.fixed_effects import (
     RegressionResult,
+    demean,
     drop_all_zero_groups,
     ols,
     poisson,
@@ -33,7 +36,17 @@ CONTROLS = ["log_competitor", "promo"]
 MIN_WEEKS = 26
 MIN_PRICE_VARIATION = 0.03
 CLUSTER_WEEKS = 6
+# Outside evidence for thin data: the mean own-price elasticity over 1,851 estimates in the
+# meta-analysis of Bijmolt, van Heerde and Pieters (2005) is -2.62. The spread is our judgement of
+# how far one business's category may lie from it. With ample data the prior hardly matters.
+PRIOR_MEAN, PRIOR_SD = -2.62, 0.8
+NO_EVIDENCE = 3.0  # standard error where the data cannot separate price effects from demand
+INSTRUMENTS = ["log_cost", "log_cost_lag"]
 _Z95 = stats.norm.ppf(0.975)
+
+
+class NoCostVariationError(ValueError):
+    """Costs never changed, so nothing separates price effects from demand."""
 
 
 @dataclass(frozen=True)
@@ -51,26 +64,59 @@ def _region_week(frame: pd.DataFrame) -> list[np.ndarray]:
     """Fixed effects: product-region level, and category-region-week shocks and seasonality."""
     week = frame["week_start"].astype("int64").to_numpy()
     return [
-        frame["product_id"].to_numpy() * 100 + frame["region_id"].to_numpy(),
+        frame["product_id"].to_numpy() * 10_000 + frame["region_id"].to_numpy(),
         pd.factorize(
             pd.MultiIndex.from_arrays([frame["category_id"], frame["region_id"], week]), sort=False
         )[0],
     ]
 
 
-def fit_first_stage(panel: pd.DataFrame) -> tuple[pd.Series, RegressionResult, float]:
-    """Regress list price on cost instruments; returns residuals, the fit and the partial F."""
+def _weekly(panel: pd.DataFrame) -> tuple[pd.DataFrame, list[np.ndarray]]:
+    """One row per product and week, with product and category-week effects."""
     weekly = panel.drop_duplicates(["product_id", "week_start"])
-    groups = [
+    return weekly, [
         weekly["product_id"].to_numpy(),
         weekly.groupby(["category_id", "week_start"]).ngroup().to_numpy(),
     ]
-    names = ["log_cost", "log_cost_lag", *CONTROLS]
+
+
+def identified_columns(panel: pd.DataFrame, names: list[str]) -> list[str]:
+    """Regressors that still vary once product and category-week effects are removed.
+
+    A business without promotions, rivals or cost changes has columns that do not. Columns that
+    repeat earlier ones are left out as well.
+    """
+    weekly, groups = _weekly(panel)
+    codes = [np.unique(g, return_inverse=True)[1] for g in groups]
+    swept = demean(weekly[names].to_numpy(dtype=float), codes, np.ones(len(weekly)), tol=1e-6)
+    kept: list[int] = []
+    for k in range(len(names)):
+        column, before = swept[:, k], swept[:, kept]
+        if column.std() < 1e-4:
+            continue
+        if kept:
+            column = column - before @ np.linalg.lstsq(before, column, rcond=None)[0]
+        if column.std() > 1e-4:
+            kept.append(k)
+    return [names[k] for k in kept]
+
+
+def fit_first_stage(
+    panel: pd.DataFrame, controls: list[str] | None = None
+) -> tuple[pd.Series, RegressionResult, float]:
+    """Regress list price on cost instruments; returns residuals, the fit and the partial F."""
+    weekly, groups = _weekly(panel)
+    controls = CONTROLS if controls is None else controls
+    names = identified_columns(panel, [*INSTRUMENTS, *controls])
+    n_instruments = sum(name in INSTRUMENTS for name in names)
+    if n_instruments == 0:
+        raise NoCostVariationError
     fit = ols(
         weekly["log_list_price"], weekly[names], names, groups, weekly["product_id"].to_numpy()
     )
-    block = fit.covariance[:2, :2]
-    f_statistic = float(fit.coefficients[:2] @ np.linalg.solve(block, fit.coefficients[:2]) / 2)
+    k = n_instruments
+    block, slopes = fit.covariance[:k, :k], fit.coefficients[:k]
+    f_statistic = float(slopes @ np.linalg.solve(block, slopes) / k)
     index = pd.MultiIndex.from_frame(weekly[["product_id", "week_start"]])
     return pd.Series(fit.residuals, index=index), fit, f_statistic
 
@@ -91,8 +137,12 @@ def _with_price_residual(panel: pd.DataFrame, residuals: pd.Series) -> pd.DataFr
 
 def fit_average_elasticity(panel: pd.DataFrame) -> float:
     """Both stages of the preferred specification, with one price slope for all products."""
-    panel = _with_price_residual(panel, fit_first_stage(panel)[0])
-    names = ["log_price", *CONTROLS, "price_residual"]
+    controls = identified_columns(panel, CONTROLS)
+    try:
+        panel = _with_price_residual(panel, fit_first_stage(panel, controls)[0])
+    except NoCostVariationError:
+        return float("nan")
+    names = ["log_price", *controls, "price_residual"]
     return float(_fit_poisson(panel[panel["usable"]], names)[1]["log_price"])
 
 
@@ -102,7 +152,7 @@ def compare_specifications(panel: pd.DataFrame) -> pd.DataFrame:
     positive = sample[sample["units"] > 0]
     log_units = np.log(positive["units"].to_numpy(dtype=float))
     clusters = positive["product_id"].to_numpy()
-    controls = ["log_price", *CONTROLS]
+    controls = ["log_price", *identified_columns(panel, CONTROLS)]
     fits = {
         "1. Log-log OLS, no controls": ols(
             log_units,
@@ -146,7 +196,7 @@ def _product_slopes(sample: pd.DataFrame, offset: np.ndarray, start: np.ndarray)
     and hits all regions at once.
     """
     product, ids = pd.factorize(sample["product_id"], sort=True)
-    cell = pd.factorize(sample["product_id"] * 100 + sample["region_id"], sort=False)[0]
+    cell = pd.factorize(sample["product_id"] * 10_000 + sample["region_id"], sort=False)[0]
     y = sample["units"].to_numpy(dtype=float)
     x = sample["log_price"].to_numpy()
     cell_total = np.bincount(cell, weights=y)
@@ -233,28 +283,51 @@ def _classify(row: pd.Series) -> tuple[str, str]:
 
 
 def estimate_elasticities(
-    panel: pd.DataFrame, with_specifications: bool = True
+    panel: pd.DataFrame, with_specifications: bool = True, shared_std_error: float = 0.0
 ) -> ElasticityResults:
-    """Estimate elasticities for every product in a prepared panel."""
-    residuals, first_stage, f_statistic = fit_first_stage(panel)
-    panel = _with_price_residual(panel, residuals)
+    """Estimate elasticities for every product in a prepared panel.
+
+    Args:
+        shared_std_error: Uncertainty of the average elasticity from resampling suppliers. It
+            includes the first stage and cost shocks that hit a supplier's whole range, which
+            the product-clustered errors miss, so it is a lower limit for every category.
+    """
+    controls = identified_columns(panel, CONTROLS)
+    try:
+        residuals, first_stage, f_statistic = fit_first_stage(panel, controls)
+        panel = _with_price_residual(panel, residuals)
+        shared = [*controls, "price_residual"]
+        pass_through = sum(first_stage[n] for n in INSTRUMENTS if n in first_stage.names)
+    except NoCostVariationError:
+        # Without cost changes the outside evidence decides, and every estimate is marked low.
+        shared, shared_std_error, f_statistic, pass_through = controls, NO_EVIDENCE, 0.0, 0.0
+        with_specifications = False
     sample = panel[panel["usable"]].copy()
     category_ids = np.sort(sample["category_id"].unique())
+    category_ids = [
+        c
+        for c in category_ids
+        if identified_columns(sample[sample["category_id"] == c], ["log_price"])
+    ]
+    if not category_ids:
+        raise ValueError("no price changed in the whole history, so demand cannot be modelled")
     price_terms = [f"log_price_{c}" for c in category_ids]
     for c, term in zip(category_ids, price_terms, strict=True):
         sample[term] = sample["log_price"] * (sample["category_id"] == c)
-    shared = [*CONTROLS, "price_residual"]
     sample, fit = _fit_poisson(sample, [*price_terms, *shared])
     table = fit.table().set_index("term")
     category_slope = dict(zip(category_ids, (fit[t] for t in price_terms), strict=True))
 
     # Everything except the price slope becomes a fixed offset. The product-region effect may
     # stay in it: the profiled intercepts re-estimate it.
-    own_price = sample["log_price"].to_numpy() * sample["category_id"].map(category_slope)
+    fallback = float(np.mean(list(category_slope.values())))
+    own_price = sample["log_price"].to_numpy() * sample["category_id"].map(category_slope).fillna(0)
     by_product = sample.groupby("product_id")
     category_of = by_product["category_id"].first()
     slopes = _product_slopes(
-        sample, fit.linear_predictor - own_price, category_of.map(category_slope).to_numpy()
+        sample,
+        fit.linear_predictor - own_price,
+        category_of.map(category_slope).fillna(fallback).to_numpy(),
     ).set_index("product_id")
     slopes["category_id"] = category_of
     slopes["observations"] = by_product.size()
@@ -262,29 +335,38 @@ def estimate_elasticities(
     slopes["identified"] = (by_product["week_start"].nunique() >= MIN_WEEKS) & (
         slopes["price_variation"] >= MIN_PRICE_VARIATION
     )
-    slopes["cross_elasticity"] = max(fit["log_competitor"], 0.0)
+    has_rivals = "log_competitor" in shared
+    slopes["cross_elasticity"] = max(fit["log_competitor"], 0.0) if has_rivals else 0.0
 
     category_rows = []
-    for category_id, term in zip(category_ids, price_terms, strict=True):
+    for category_id in np.sort(slopes["category_id"].unique()):
+        term = f"log_price_{category_id}" if category_id in category_slope else None
         members = slopes["category_id"] == category_id
         usable = slopes[members & slopes["identified"]]
-        mean, mean_var, tau2 = _pool(usable if len(usable) >= 3 else slopes[slopes["identified"]])
-        shared_var = fit.std_error(term) ** 2
-        slopes.loc[members, ["pool_mean", "pool_var", "tau2", "shared_var"]] = [
+        everyone = slopes[slopes["identified"]] if slopes["identified"].any() else slopes
+        mean, mean_var, tau2 = _pool(usable if len(usable) >= 3 else everyone)
+        std_error = fit.std_error(term) if term else NO_EVIDENCE
+        shared_var = max(std_error, shared_std_error) ** 2
+        prior_weight = shared_var / (shared_var + PRIOR_SD**2)
+        shift = prior_weight * (PRIOR_MEAN - mean)
+        shared_var *= 1 - prior_weight
+        slopes.loc[members, ["pool_mean", "pool_var", "tau2", "shared_var", "shift"]] = [
             mean,
             mean_var,
             tau2,
             shared_var,
+            shift,
         ]
         category_rows.append(
             {
                 "category_id": category_id,
-                "elasticity": fit[term],
-                "std_error": fit.std_error(term),
-                "ci_low": table.loc[term, "ci_low"],
-                "ci_high": table.loc[term, "ci_high"],
-                "p_value": table.loc[term, "p_value"],
-                "pooled_mean": mean,
+                "elasticity": fit[term] if term else np.nan,
+                "std_error": std_error,
+                "ci_low": table.loc[term, "ci_low"] if term else np.nan,
+                "ci_high": table.loc[term, "ci_high"] if term else np.nan,
+                "p_value": table.loc[term, "p_value"] if term else np.nan,
+                "pooled_mean": mean + shift,
+                "prior_weight": prior_weight,
                 "between_product_sd": float(np.sqrt(tau2)),
                 "products": int(members.sum()),
             }
@@ -307,7 +389,7 @@ def estimate_elasticities(
         specifications=specifications,
         diagnostics={
             "first_stage_f": f_statistic,
-            "cost_pass_through": first_stage["log_cost"] + first_stage["log_cost_lag"],
+            "cost_pass_through": pass_through,
             "pearson_dispersion": fit.pearson_dispersion,
             "pseudo_r_squared": fit.r_squared,
             "observations": float(fit.n_obs),
@@ -327,9 +409,10 @@ def _shrink(estimates: pd.DataFrame, panel: pd.DataFrame) -> pd.DataFrame:
             "category_id": estimates["category_id"],
             "raw_elasticity": estimates["raw_elasticity"],
             "raw_std_error": estimates["raw_std_error"],
-            "category_elasticity": estimates["pool_mean"],
+            "category_elasticity": estimates["pool_mean"] + estimates["shift"],
             "elasticity": weight * estimates["raw_elasticity"]
-            + (1 - weight) * estimates["pool_mean"],
+            + (1 - weight) * estimates["pool_mean"]
+            + estimates["shift"],
             "std_error": np.sqrt(
                 (1 - weight) * estimates["tau2"]
                 + (1 - weight) ** 2 * estimates["pool_var"]
@@ -347,13 +430,14 @@ def _shrink(estimates: pd.DataFrame, panel: pd.DataFrame) -> pd.DataFrame:
     missing = category.index.difference(out["product_id"])
     if len(missing):
         pools = estimates.drop_duplicates("category_id").set_index("category_id")
+        pools["center"] = pools["pool_mean"] + pools["shift"]
         cat = category.loc[missing]
         filler = pd.DataFrame(
             {
                 "product_id": missing,
                 "category_id": cat.to_numpy(),
-                "category_elasticity": pools.loc[cat, "pool_mean"].to_numpy(),
-                "elasticity": pools.loc[cat, "pool_mean"].to_numpy(),
+                "category_elasticity": pools.loc[cat, "center"].to_numpy(),
+                "elasticity": pools.loc[cat, "center"].to_numpy(),
                 "std_error": np.sqrt(
                     pools.loc[cat, ["tau2", "pool_var", "shared_var"]].sum(axis=1)
                 ).to_numpy(),
