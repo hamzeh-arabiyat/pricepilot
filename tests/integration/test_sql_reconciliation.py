@@ -195,7 +195,8 @@ def test_measured_gain_of_an_approved_change(trained) -> None:
             "JOIN pricing_recommendations r USING (product_id) "
             "WHERE k.category_name = :category AND r.status IN ('no_action', 'rejected') "
             "AND r.batch_key = (SELECT batch_key FROM pricing_recommendations "
-            "WHERE status = 'approved')",
+            "WHERE status = 'approved' "
+            "AND effective_date = (SELECT last_week - 21 FROM v_business_date))",
             {"category": row["category_name"]},
         )
         change.rollback()
