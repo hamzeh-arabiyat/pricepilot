@@ -15,6 +15,7 @@ from sqlalchemy import Connection, Engine, Row, func, insert, select, text, upda
 
 from pricepilot.data.ingest import upsert
 from pricepilot.database.models import PricingRecommendation, RecommendationHistory
+from pricepilot.database.queries import read_sql
 from pricepilot.optimization import PricingPolicy, optimize_prices
 from pricepilot.optimization.engine import ENGINE_VERSION
 from pricepilot.services.store import PostgresStore, load_optimizer_inputs
@@ -27,6 +28,13 @@ _STORED = [
     if c.name
     not in {"recommendation_id", "created_at", "activated_at", "approved_price", "effective_date"}
 ]
+
+# Changes with every import, restore and training run.
+_DATA_VERSION = """
+SELECT (SELECT COALESCE(MAX(import_id), 0) FROM data_imports WHERE status = 'active') AS active,
+       (SELECT COUNT(*) FROM data_imports) AS imports,
+       (SELECT COALESCE(MAX(model_run_id), 0) FROM model_runs) AS model_run
+"""
 
 
 class RecommendationNotFoundError(LookupError):
@@ -54,9 +62,10 @@ def generate_recommendations(
 ) -> dict[str, object]:
     """Optimize every product and store the batch. Repeating a request returns the same batch."""
     policy = policy or PricingPolicy()
-    store = PostgresStore(engine)
-    dates = store.load("business_date").iloc[0]
-    inputs = load_optimizer_inputs(store, policy.horizon_weeks)
+    with PostgresStore(engine).consistent() as store:
+        dates = store.load("business_date").iloc[0]
+        inputs = load_optimizer_inputs(store, policy.horizon_weeks)
+        version = store.query(_DATA_VERSION).iloc[0].to_dict()
     key = batch_key(policy, dates["as_of_date"], inputs)
     with engine.begin() as connection:
         _one_writer(connection)
@@ -82,6 +91,8 @@ def generate_recommendations(
         _one_writer(connection)
         # An identical request may have stored the batch while this one was calculating. Its rows,
         # and any decision already made on them, must not be overwritten.
+        if read_sql(connection, _DATA_VERSION).iloc[0].to_dict() != version:
+            raise InvalidTransitionError("the data changed during the calculation; run it again")
         created = not _batch_exists(connection, key)
         if created:
             upsert(connection, "pricing_recommendations", rows, ["batch_key", "product_id"])

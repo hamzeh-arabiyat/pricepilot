@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import Engine, text
+from sqlalchemy import Connection, Engine, text
 
 from pricepilot.config import PROJECT_ROOT
 
@@ -52,11 +52,15 @@ def _numeric(frame: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
-def read_sql(engine: Engine, sql: str, params: dict[str, Any] | None = None) -> pd.DataFrame:
+def read_sql(
+    source: Engine | Connection, sql: str, params: dict[str, Any] | None = None
+) -> pd.DataFrame:
     """Run a parameterised statement and return a DataFrame with float (not Decimal) columns."""
-    with engine.connect() as connection:
-        result = connection.execute(text(sql), params or {})
-        return _numeric(pd.DataFrame(result.fetchall(), columns=list(result.keys())))
+    if isinstance(source, Engine):
+        with source.connect() as connection:
+            return read_sql(connection, sql, params)
+    result = source.execute(text(sql), params or {})
+    return _numeric(pd.DataFrame(result.fetchall(), columns=list(result.keys())))
 
 
 def run_query(engine: Engine, name: str) -> pd.DataFrame:

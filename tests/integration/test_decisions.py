@@ -9,8 +9,10 @@ from sqlalchemy import text
 
 from pricepilot.analytics.metrics import approval_totals
 from pricepilot.database.queries import read_sql
+from pricepilot.optimization import optimize_prices
 from pricepilot.optimization.policy import PricingPolicy
 from pricepilot.reporting.workbook import approved_price_list
+from pricepilot.services.monitoring import log_workflow_run
 from pricepilot.services.recommendations import (
     InvalidTransitionError,
     RecommendationNotFoundError,
@@ -18,7 +20,7 @@ from pricepilot.services.recommendations import (
     decide_many,
     generate_recommendations,
 )
-from pricepilot.services.store import load_optimizer_inputs
+from pricepilot.services.store import PostgresStore, load_optimizer_inputs
 
 pytestmark = pytest.mark.integration
 
@@ -199,3 +201,39 @@ def test_a_new_cost_always_leads_to_a_new_batch(trained, store) -> None:
         with trained.begin() as connection:
             connection.execute(change, {"factor": 1 / 1.05, "id": product})
             connection.execute(refresh)
+
+
+def test_data_replaced_during_the_calculation_is_noticed(trained, monkeypatch) -> None:
+    """Recommendations from outdated data must never be stored as current."""
+    from pricepilot.services import recommendations
+
+    def slow(inputs, policy):
+        result = optimize_prices(inputs, policy)
+        with trained.begin() as connection:
+            connection.execute(
+                text(
+                    "INSERT INTO model_runs (model_type, model_name, trained_through, created_at) "
+                    "SELECT 'forecast', 'late arrival', trained_through, '2000-01-01' "
+                    "FROM model_runs LIMIT 1"
+                )
+            )
+        return result
+
+    monkeypatch.setattr(recommendations, "optimize_prices", slow)
+    before = read_sql(trained, "SELECT COUNT(*) AS n FROM pricing_recommendations")["n"].iloc[0]
+    policy = PricingPolicy(max_increase=0.041)
+    with pytest.raises(InvalidTransitionError, match="data changed"):
+        generate_recommendations(trained, policy)
+    after = read_sql(trained, "SELECT COUNT(*) AS n FROM pricing_recommendations")["n"].iloc[0]
+    assert after == before
+    with trained.begin() as connection:
+        connection.execute(text("DELETE FROM model_runs WHERE model_name = 'late arrival'"))
+
+
+def test_consistent_reads_ignore_later_changes(trained) -> None:
+    count = "SELECT COUNT(*) AS n FROM workflow_runs"
+    with PostgresStore(trained).consistent() as store:
+        first = store.query(count)["n"].iloc[0]
+        log_workflow_run(trained, "consistency", "consistency-1", "success", {})
+        assert store.query(count)["n"].iloc[0] == first
+    assert read_sql(trained, count)["n"].iloc[0] == first + 1

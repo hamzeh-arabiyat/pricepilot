@@ -7,12 +7,14 @@ without needing a database.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
 import pandas as pd
-from sqlalchemy import Engine
+from sqlalchemy import Connection, Engine
 
 from pricepilot.config import get_settings
 from pricepilot.database.connection import get_engine
@@ -51,6 +53,21 @@ class PostgresStore:
 
     def __init__(self, engine: Engine | None = None) -> None:
         self.engine = engine or get_engine()
+        self._source: Engine | Connection = self.engine
+
+    @contextmanager
+    def consistent(self) -> Iterator[PostgresStore]:
+        """Read several datasets as they were at one moment, even while an import is running."""
+        with self.engine.connect().execution_options(
+            isolation_level="REPEATABLE READ"
+        ) as connection:
+            store = PostgresStore(self.engine)
+            store._source = connection
+            yield store
+
+    def query(self, sql: str) -> pd.DataFrame:
+        """Run a trusted statement from the code. Never pass user input."""
+        return read_sql(self._source, sql)
 
     def load(self, name: str, product_id: int | None = None) -> pd.DataFrame:
         """Run a dataset query, optionally for one product so that the database can use indexes."""
@@ -58,9 +75,9 @@ class PostgresStore:
             raise DatasetNotFoundError(name)
         sql = dataset_sql()[name]
         if product_id is None:
-            return read_sql(self.engine, sql)
+            return read_sql(self._source, sql)
         one = f"SELECT * FROM ({sql.rstrip().rstrip(';')}) AS d WHERE product_id = :product_id"
-        return read_sql(self.engine, one, {"product_id": product_id})
+        return read_sql(self._source, one, {"product_id": product_id})
 
 
 class SnapshotStore:
