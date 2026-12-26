@@ -138,3 +138,10 @@ def test_price_curve(inputs) -> None:
     assert (curve["units_low"] <= curve["units_high"]).all()
     assert curve["supported"].any()
     assert not curve["supported"].all()
+
+
+def test_snapshot_export_replaces_an_earlier_one(store, tmp_path) -> None:
+    (tmp_path / "retired_dataset.parquet").write_bytes(b"old")
+    export_snapshot(store, tmp_path)
+    export_snapshot(store, tmp_path)
+    assert {path.stem for path in tmp_path.glob("*.parquet")} == set(dataset_sql())

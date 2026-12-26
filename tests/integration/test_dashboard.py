@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import sys
 
 import pytest
 import streamlit as st
@@ -25,6 +26,12 @@ def _page(name: str) -> None:
     import importlib
 
     importlib.import_module(f"dashboard.views.{name}").render()
+
+
+@pytest.fixture(autouse=True)
+def _restore_main_module(monkeypatch):
+    """AppTest replaces ``__main__``, which would break worker processes in later tests."""
+    monkeypatch.setitem(sys.modules, "__main__", sys.modules["__main__"])
 
 
 @pytest.fixture(scope="module")

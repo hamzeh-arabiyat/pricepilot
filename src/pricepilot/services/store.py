@@ -7,7 +7,6 @@ without needing a database.
 from __future__ import annotations
 
 import json
-import shutil
 from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
@@ -80,8 +79,10 @@ class SnapshotStore:
 
 def export_snapshot(store: Store, directory: Path) -> int:
     """Write every dataset to ``directory``; returns the total size in bytes."""
-    shutil.rmtree(directory, ignore_errors=True)
-    directory.mkdir(parents=True)
+    # Keep the folder itself: sync tools such as OneDrive can hold it open for a moment.
+    directory.mkdir(parents=True, exist_ok=True)
+    for old in (*directory.glob("*.parquet"), *directory.glob("manifest.json")):
+        old.unlink()
     rows = {}
     for name in dataset_sql():
         frame = store.load(name)
