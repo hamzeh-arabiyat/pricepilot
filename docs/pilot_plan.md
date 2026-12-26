@@ -5,7 +5,7 @@
 | Level | Meaning | Status |
 | --- | --- | --- |
 | 1. Demonstration-ready | Installs cleanly, runs end to end, is tested and documented | **Yes** |
-| 2. Research-validated | The benefit has held up in independent tests | **Partly.** Forecasts were tested on real sales. The pricing gain appeared in only [one of six sealed test markets](model_evaluation.md#4-unfamiliar-markets) |
+| 2. Research-validated | The benefit has held up in independent tests | **Partly.** Forecasts were tested on real sales. The pricing gain appeared in only [one of six sealed test markets](model_evaluation.md#4-unfamiliar-markets), and there only by saving needless price changes |
 | 3. Pilot-ready | Safe and useful in a real company under supervision | **In shadow mode only.** It may run beside the pricing team. It should not set prices yet |
 | 4. Production-ready | Can be relied on for daily decisions | **No.** It has no single sign-on, no record of real use and no evidence of real gain |
 

@@ -50,7 +50,7 @@ Across five other markets from the same simulator the gain was +1.9% to +3.8%. T
 | Competing variants, new products, changing taste | -0.9% | 13% | -0.5% |
 | Slow-moving specialist parts | **+2.8%** | 100% | +1.0% |
 
-It met the success rule set beforehand in one market of six, and there a frozen price list did just as well. About 6% of the gain it first projected appeared. The losses were small, because it changes few prices. This is why the [pilot plan](docs/pilot_plan.md) allows shadow mode only.
+It met the success rule set beforehand in one market of six. Even there the gain came from making 9 price changes instead of 805, not from better prices, and a frozen price list did just as well. About 6% of the gain it first projected appeared. The losses were small, because it changes few prices. This is why the [pilot plan](docs/pilot_plan.md) allows shadow mode only.
 
 **3. The parts were tested separately.**
 

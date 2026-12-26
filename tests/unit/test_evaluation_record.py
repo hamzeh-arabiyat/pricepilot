@@ -30,7 +30,23 @@ def test_the_quoted_share_of_projected_gain_matches_the_record() -> None:
     assert (len(own), better.sum()) == (6, 1)
     assert "In six unfamiliar test markets" in EVIDENCE_NOTE
     assert "in only one" in EVIDENCE_NOTE
-    assert f"about {share:.0%} of its first projected gain" in EVIDENCE_NOTE
+    assert f"About {share:.0%} of its first projected gain" in EVIDENCE_NOTE
+
+
+def test_the_single_success_came_from_fewer_price_changes() -> None:
+    """The evidence note says so. Without the cost of changes, no market meets the success rule."""
+    keys = ["world", "market", "luck"]
+    runs = pd.read_csv(RESULTS / "runs.csv")
+    managers, own = (
+        runs[runs["contestant"] == name].set_index(keys) for name in ("Managers", "PricePilot")
+    )
+    gain = own["contribution"] / managers["contribution"] - 1
+    better = (gain > 0).groupby(level="world").mean()
+    success = (gain.groupby(level="world").mean() > 0) & (better >= 0.8)
+    assert success.sum() == 0
+    changes = own["price_changes"].groupby(level="world").mean()
+    assert (changes < managers["price_changes"].groupby(level="world").mean()).all()
+    assert "there by making fewer price changes" in EVIDENCE_NOTE
 
 
 def test_the_policy_is_the_one_that_was_tested() -> None:

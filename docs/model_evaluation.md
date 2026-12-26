@@ -127,13 +127,13 @@ A market counts as a success if the average gain is positive and at least 80% of
 
 ### Development markets: used to improve the engine
 
-| Market | Earlier version | This version | Runs better | Cost-plus | Success |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Substitution between brands | +0.4% | +1.8% | 100% | +1.3% | Yes |
-| Customer segments | -0.1% | +1.1% | 93% | +0.3% | Yes |
-| Cost shock | -6.5% | -0.4% | 53% | +3.2% | No |
-| Sparse and messy data | +1.4% | +2.3% | 93% | -0.1% | Yes |
-| Ordinary | -0.6% | -0.2% | 27% | -0.4% | No |
+| Market | Earlier version | This version | Without the cost of changes | Runs better | Cost-plus | Success |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Substitution between brands | +0.4% | +1.8% | +1.4% | 100% | +1.3% | Yes |
+| Customer segments | -0.1% | +1.1% | +0.8% | 93% | +0.3% | Yes |
+| Cost shock | -6.5% | -0.4% | -0.6% | 53% | +3.2% | No |
+| Sparse and messy data | +1.4% | +2.3% | +0.6% | 93% | -0.1% | Yes |
+| Ordinary | -0.6% | -0.2% | -0.5% | 27% | -0.4% | No |
 
 The earlier version failed here, and that led to most changes in the pricing logic: cost pass-through, stronger evidence for cuts, a minimum gain in dollars, and outside evidence for thin data. These figures are therefore flattering.
 
@@ -141,22 +141,34 @@ The earlier version failed here, and that led to most changes in the pricing log
 
 The fingerprint of the file was published before the run, and the engine was tagged `frozen-v4`. The markets were opened only afterwards.
 
-| Market | PricePilot | Runs better | Worst run | Units | Cost-plus | Fixed prices | Success |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| Settled local trade | -0.3% | 7% | -0.8% | +2.0% | -0.2% | -0.1% | No |
-| Garage accounts and walk-in customers | -0.3% | 40% | -1.4% | +1.8% | -0.3% | -0.3% | No |
-| Online price comparison | -0.2% | 40% | -1.2% | +0.1% | -0.4% | -0.6% | No |
-| Supply disruption and inflation | -0.1% | 33% | -1.2% | +4.4% | -0.9% | +0.1% | No |
-| Competing variants, new products, changing taste | -0.9% | 13% | -2.9% | +2.3% | -0.5% | -0.2% | No |
-| Slow-moving specialist parts | +2.8% | 100% | +1.5% | +3.6% | +1.0% | +2.8% | Yes |
+| Market | PricePilot | Without the cost of changes | Runs better | Worst run | Units | Cost-plus | Fixed prices | Success |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Settled local trade | -0.3% | -0.3% | 7% | -0.8% | +2.0% | -0.2% | -0.1% | No |
+| Garage accounts and walk-in customers | -0.3% | -0.4% | 40% | -1.4% | +1.8% | -0.3% | -0.3% | No |
+| Online price comparison | -0.2% | -0.4% | 40% | -1.2% | +0.1% | -0.4% | -0.6% | No |
+| Supply disruption and inflation | -0.1% | -0.2% | 33% | -1.2% | +4.4% | -0.9% | +0.1% | No |
+| Competing variants, new products, changing taste | -0.9% | -1.0% | 13% | -2.9% | +2.3% | -0.5% | -0.2% | No |
+| Slow-moving specialist parts | +2.8% | +0.1% | 100% | +1.5% | +3.6% | +1.0% | +2.8% | Yes |
 
 **What this means.**
 
-- PricePilot beat the managers in one market of six. There it changed almost nothing, and a frozen price list did equally well.
+- PricePilot met the success rule in one market of six, and **not because of better prices**. The managers there changed 805 prices, at $5 each, and PricePilot changed 9. Without that cost its gain is +0.1%, better in only 53% of runs. A frozen price list did equally well.
+- Judged on prices alone, it beat the managers in none of the six.
 - In its first round it projected about $3,260 of extra contribution over the six markets. About $200 appeared, or 6%.
 - The damage is small. Its limits and evidence tests keep it from changing much when it knows little.
-- It did better than cost-plus in four of the six, and tied in one of the losses.
+- After all costs it did better than cost-plus in four of the six, in one of them by almost nothing.
 - The managers in these markets already price sensibly. There is less to gain than in the project's own simulator, where the old rule leaves prices too low.
+
+The other measures that the protocol asks for:
+
+| Market | Price changes | Managers' changes | Contribution expected in the 13 weeks after | First projection | Appeared |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Settled local trade | 34 | 153 | 0.0% | $401 | -$11 |
+| Garage accounts and walk-in customers | 54 | 263 | +0.1% | $441 | $23 |
+| Online price comparison | 58 | 398 | -0.4% | $500 | $348 |
+| Supply disruption and inflation | 182 | 298 | -0.7% | $758 | $56 |
+| Competing variants, new products, changing taste | 47 | 258 | -0.4% | $1,147 | -$221 |
+| Slow-moving specialist parts | 9 | 805 | +0.4% | $12 | $3 |
 
 The sealed markets are now public and retired. No setting was changed after the run, and any future claim needs a new sealed set. Full results: [docs/results/markets](results/markets).
 

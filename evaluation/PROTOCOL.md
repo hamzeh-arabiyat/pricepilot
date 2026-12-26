@@ -42,3 +42,8 @@ PricePilot and its own simulator share assumptions about demand. Two sets of tes
 `126fd3356611678d58fbe83649b575a6af0c777432fe792531e491b951a9948c`
 
 The file itself is published after the single run, so anyone can check the fingerprint and repeat the test.
+
+## Notes added after the run (26 December 2026)
+
+- Both sets were written by AI agents that worked separately from the development of the engine and saw only the interface.
+- The success rule counts $5 for each price change. That cost decides the single success, so the [evaluation](../docs/model_evaluation.md#4-unfamiliar-markets) also shows every result without it. The rule itself was not changed.
