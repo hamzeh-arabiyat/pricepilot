@@ -10,53 +10,69 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from functools import partial
+from typing import NamedTuple
 
+from pricepilot.ai.questions import (
+    SKU,
+    Conditions,
+    Shocks,
+    Unclear,
+    asks_for_action,
+    find_categories,
+    names_other_period,
+    names_threshold,
+    read_conditions,
+    read_what_if,
+)
 from pricepilot.ai.schemas import AssistantAnswer, WeeklyReport
 from pricepilot.ai.tools import call_tool
 from pricepilot.services.store import Store
 
 Results = dict[str, dict]
 Compose = Callable[[Results], AssistantAnswer]
-Plan = tuple[list[tuple[str, dict]], Compose]
 
-SKU = re.compile(r"\b[A-Za-z]{3}-\d{4}\b")
-_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s?(?:%|percent)")
-_DOWN = re.compile(r"\b(cuts?|drops?|falls?|lower|decreases?|reduce|down|less)\b")
-_SCENARIO = re.compile(r"\b(what if|what happens|scenario|simulate|suppose|if (?:we|our|the))\b")
 
-_OTHER_PERIOD = re.compile(
-    r"\bwill\b.*\b20\d\d\b|\b(?:by|in|for|during) 20\d\d\b|\bnext (?:quarter|year)\b"
-)
+class Plan(NamedTuple):
+    """Functions to call, the template to fill, and the reading of the question to show."""
+
+    calls: list[tuple[str, dict]]
+    compose: Compose
+    read_as: str
+
+
 _REGION = re.compile(r"\b(midwest|northeast|south|west|regions?|regional)\b")
-_PRODUCT_MARGINS = re.compile(r"\b(lowest|highest|worst|best|thinnest|low|high)\b.*\bmargins?\b")
-_HIGH = re.compile(r"\b(highest|best|high)\b")
-# Words that point to a category. First match wins: "oil filter" is a filter, "engine oil" is oil.
-CATEGORY_WORDS: tuple[tuple[str, str], ...] = (
-    ("Filters", r"filters?"),
-    ("Oil & Lubricants", r"oils?|lubricants?"),
-    ("Brake Components", r"brakes?|rotors?|calipers?"),
-    ("Batteries", r"batter(?:y|ies)"),
-    ("Tires", r"tires?"),
-    ("Cooling Systems", r"cooling|radiators?|coolant"),
-    ("Suspension", r"suspension|struts?|shocks|shock absorbers?"),
-    ("Electrical Components", r"electrical|alternators?|starters?"),
-    ("Engine Components", r"engine (?:parts?|components?)|spark plugs?"),
-    ("Motorcycle Accessories", r"motorcycles?"),
+_PRODUCT_MARGINS = re.compile(r"\b(lowest|highest|worst|best|thinnest|biggest)(?: \w+)? margins?\b")
+_HIGH = re.compile(r"\b(highest|best|biggest)\b")
+# Which recommendations a question is about. First match wins.
+_ADVICE: tuple[tuple[dict[str, str], str], ...] = (
+    ({"action": "manual_review"}, r"manual\w*|need\w* (?:a )?review"),
+    ({"decision": "approved"}, r"approved"),
+    ({"decision": "rejected"}, r"rejected"),
+    ({"action": "decrease"}, r"(?:lower|cut|reduce|decrease|drop)\w*|price cuts?"),
+    ({"action": "increase"}, r"(?:raise|raising|increas|hike)\w*"),
+    ({"decision": "pending"}, r"pending|waiting|undecided"),
+    ({"action": "maintain"}, r"keep|hold|unchanged|maintain"),
 )
 # First match wins, so specific topics come before general ones.
 TOPICS: tuple[tuple[str, str], ...] = (
     ("strategies", r"strateg|backtest|cost-plus|compare.*(pricing|approach)"),
-    ("models", r"forecast|accura|model|elasticit|reliab|wape"),
+    ("models", r"forecast|accura|\bmodels?\b|elasticit|reliab|wape"),
+    ("categories", r"which (?:\w+ )?categor|categor\w+ (?:has|have|is|are|earns?)\b"),
     ("competitors", r"competitor|rival|undercut|market price"),
     ("inventory", r"inventor|stock|supply|run(ning)? out"),
-    ("margin", r"margin|why|driver|cost"),
+    ("margin", r"margin|driver|\bcosts?\b|why did (?:profit|revenue|sales)"),
     ("categories", r"categor|segment|which products? .*(profitab|perform)"),
-    ("recommendations", r"recommend|price|pricing|raise|increase|decrease|review|approve"),
+    (
+        "recommendations",
+        r"recommend|\bour prices?|which prices?|\bprices\b|pricing|raise|increase|decrease|review|"
+        r"approv|reject|pending",
+    ),
     ("overview", r"overview|summary|summari|perform|revenue|sales|profit|week|quarter|business"),
 )
 SUPPORTED = (
     "Ask about performance, margin drivers, categories, price recommendations, a product by SKU, "
-    "competitor moves, inventory, model accuracy, simulated strategies or a what-if scenario."
+    "competitor moves, inventory, model accuracy, simulated strategies or a what-if scenario. "
+    "You can combine product conditions, such as high volume and falling margin."
 )
 
 
@@ -129,7 +145,7 @@ def _recommendations(r: Results) -> AssistantAnswer:
             for p in moves[:5]
         ],
         risks=[
-            "Impacts are model estimates. Actual demand response may differ.",
+            data["evidence"],
             "Competitors may react to price changes, which the projection does not include.",
         ],
         next_steps=["Approve or reject pending items on the Pricing Intelligence page."],
@@ -333,7 +349,9 @@ def _models(r: Results) -> AssistantAnswer:
             "product demand."
             for m in data["forecast_comparison"]
         ],
-        risks=["Products with low elasticity reliability always go to manual review."],
+        risks=[
+            "Products with low elasticity reliability only pass on cost increases or go to review."
+        ],
         next_steps=["See the Model Performance and Governance page for diagnostics."],
     )
 
@@ -413,50 +431,160 @@ def _scenario(r: Results) -> AssistantAnswer:
     )
 
 
-def _other_period(_: Results) -> AssistantAnswer:
-    return _out_of_scope(
-        "I can report the latest weeks and project the next four. I have no figures for other "
-        "periods."
+def _found(r: Results) -> AssistantAnswer:
+    data = r["find_products"]
+    rows = data["products"]
+    meaning = "I read this as: " + "; ".join(data["definitions"]) + "."
+    if not rows:
+        return AssistantAnswer(
+            headline="No products meet every condition.",
+            summary=meaning,
+            key_points=[],
+            risks=[],
+            next_steps=["Drop one condition and ask again."],
+        )
+    plan = {"increase": "raise to", "decrease": "cut to"}
+
+    def advice(p: dict) -> str:
+        if p["action"] in plan:
+            return f"proposal: {plan[p['action']]} ${p['recommended_price']:,.2f}"
+        return {
+            "maintain": "proposal: keep the price",
+            "manual_review": "needs a manual review",
+        }.get(p["action"], "no recommendation")
+
+    verb = "meets" if data["matching"] == 1 else "meet"
+    return AssistantAnswer(
+        headline=f"{_plural(data['matching'], 'product')} {verb} every condition, with "
+        f"{money(data['revenue_13w'])} of revenue over the last 13 weeks.",
+        summary=meaning,
+        key_points=[
+            f"{p['product_name']} ({p['sku']}): {p['units_13w']:,.0f} units, "
+            f"{pct(p['gross_margin_pct'])} margin, {advice(p)}."
+            for p in rows[:5]
+        ],
+        risks=["High and low are relative to the catalogue. They are not targets."],
+        next_steps=["Ask about a SKU to see its price recommendation."],
     )
 
 
-PLANS: dict[str, Plan] = {
-    "overview": ([("business_overview", {}), ("price_recommendations", {})], _overview),
-    "recommendations": ([("price_recommendations", {})], _recommendations),
-    "competitors": ([("competitor_alerts", {})], _competitors),
-    "margin": ([("margin_drivers", {})], _margin),
-    "categories": ([("category_performance", {})], _categories),
-    "inventory": ([("inventory_risks", {})], _inventory),
-    "models": ([("model_performance", {})], _models),
-    "strategies": ([("strategy_simulation", {})], _strategies),
+def _comparison(r: Results) -> AssistantAnswer:
+    items = r["compare_products"]["products"]
+    names = [f"{i['product']['product_name']} ({i['product']['sku']})" for i in items]
+    top = max(items, key=lambda i: i["product"]["contribution_13w"])["product"]
+
+    def line(item: dict) -> str:
+        p = item["product"]
+        text = (
+            f"{p['sku']}: list price ${p['list_price']:,.2f}, unit cost ${p['unit_cost']:,.2f}, "
+            f"{p['units_13w']:,.0f} units and {money(p['contribution_13w'])} contribution in 13 "
+            "weeks"
+        )
+        for e in item["elasticity"]:
+            text += f", elasticity {e['elasticity']:.2f} ({e['reliability']} reliability)"
+        for rec in item["recommendation"]:
+            text += f", recommendation: {rec['action'].replace('_', ' ')}"
+            if rec["action"] in ("increase", "decrease"):
+                text += f" to ${rec['recommended_price']:,.2f}"
+        return text + "."
+
+    return AssistantAnswer(
+        headline=f"{top['product_name']} ({top['sku']}) contributes the most of the "
+        f"{len(items)}: {money(top['contribution_13w'])} over the last 13 weeks.",
+        summary="Compared: " + "; ".join(names) + ".",
+        key_points=[line(item) for item in items],
+        risks=[],
+        next_steps=["Ask about one SKU to see the reasons behind its recommendation."],
+    )
+
+
+def _some_recommendations(chosen: dict[str, str], r: Results) -> AssistantAnswer:
+    """Recommendations of one kind. The totals of the others are left out."""
+    data = r["price_recommendations"]
+    [(field, value)] = chosen.items()
+    label = value.replace("_", " ")
+    noun = {
+        "increase": "proposed price increase",
+        "decrease": "proposed price cut",
+        "maintain": "product with an unchanged price",
+        "manual_review": "product that needs a manual review",
+    }.get(value, f"{label} recommendation")
+    count = data["matching"]
+    many = {
+        "maintain": "products with an unchanged price",
+        "manual_review": "products that need a manual review",
+    }.get(value, f"{noun}s")
+    lead = f"There is 1 {noun}." if count == 1 else f"There are {count} {many}."
+
+    def line(p: dict) -> str:
+        text = f"{p['product_name']} ({p['sku']}): now ${p['current_price']:,.2f}"
+        if p["action"] in ("increase", "decrease"):
+            text += (
+                f", proposed ${p['recommended_price']:,.2f}, projected "
+                f"{money(p['profit_impact'], True)} (90% range "
+                f"{money(p['profit_impact_low'], True)} to {money(p['profit_impact_high'], True)})"
+            )
+        return text + "."
+
+    return AssistantAnswer(
+        headline=lead,
+        summary=f"The list shows {field} {label} only, largest projected gain first."
+        if count
+        else "Nothing in the current batch matches.",
+        key_points=[line(p) for p in data["products"][:5]],
+        risks=[data["evidence"]] if value in ("increase", "decrease") and count else [],
+        next_steps=["Open the Pricing Intelligence page for the full list."] if count else [],
+    )
+
+
+def _several_categories(names: list[str], r: Results) -> AssistantAnswer:
+    rows = [c for c in r["category_performance"]["categories"] if c["category_name"] in names]
+    if not rows:
+        return _out_of_scope("Those categories had no sales in the last 13 weeks.")
+    top = rows[0]
+    return AssistantAnswer(
+        headline=f"{top['category_name']} contributes more: {money(top['contribution'])} over the "
+        "last 13 weeks.",
+        summary="Figures cover the last 13 weeks.",
+        key_points=[
+            f"{c['category_name']}: revenue {money(c['revenue'])} "
+            f"({pct(c['revenue_yoy'], True)} on last year), contribution "
+            f"{money(c['contribution'])}, gross margin {pct(c['gross_margin_pct'])}."
+            for c in rows
+        ],
+        risks=[],
+        next_steps=[],
+    )
+
+
+def _ask_back(question: Unclear) -> Plan:
+    def compose(_: Results) -> AssistantAnswer:
+        return AssistantAnswer(
+            headline=question.reason, summary=question.example, key_points=[], risks=[],
+            next_steps=[],
+        )  # fmt: skip
+
+    return Plan([], compose, "unclear, so no figures were given")
+
+
+def _decline(headline: str, read_as: str) -> Plan:
+    return Plan([], lambda _: _out_of_scope(headline), read_as)
+
+
+PLANS: dict[str, tuple[list[tuple[str, dict]], Compose, str]] = {
+    "overview": (
+        [("business_overview", {}), ("price_recommendations", {})],
+        _overview,
+        "business overview, last 13 weeks",
+    ),
+    "recommendations": ([("price_recommendations", {})], _recommendations, "price recommendations"),
+    "competitors": ([("competitor_alerts", {})], _competitors, "latest competitor price moves"),
+    "margin": ([("margin_drivers", {})], _margin, "margin change, latest four weeks"),
+    "categories": ([("category_performance", {})], _categories, "categories, last 13 weeks"),
+    "inventory": ([("inventory_risks", {})], _inventory, "stock risks"),
+    "models": ([("model_performance", {})], _models, "model accuracy"),
+    "strategies": ([("strategy_simulation", {})], _strategies, "simulated pricing strategies"),
 }
-
-
-def parse_scenario(question: str) -> dict[str, float] | None:
-    """Read simple what-ifs such as "what if competitors cut prices by 10%"."""
-    match = _PERCENT.search(question)
-    if not match or not _SCENARIO.search(question):
-        return None
-    size = float(match.group(1)) / 100 * (-1 if _DOWN.search(question) else 1)
-    if re.search(r"competitor|rival", question):
-        shock, limit = "competitor_change", 0.5
-    elif re.search(r"\bcosts?\b|supplier", question):
-        shock, limit = "cost_change", 0.5
-    elif re.search(r"demand|volume|traffic", question):
-        shock, limit = "demand_change", 0.9
-    elif re.search(r"\bprices?\b|\bpricing\b", question):
-        shock, limit = "price_change", 0.5
-    else:
-        return None
-    return {shock: size} if 0 < abs(size) <= limit else None
-
-
-def find_category(question: str) -> str | None:
-    """Category named in a question, for example "brake pads" gives Brake Components."""
-    for category, words in CATEGORY_WORDS:
-        if re.search(rf"\b(?:{words})\b", question):
-            return category
-    return None
 
 
 def _scoped(category: str, compose: Compose, r: Results) -> AssistantAnswer:
@@ -476,52 +604,165 @@ def _all_regions(compose: Compose, r: Results) -> AssistantAnswer:
 
 def choose_plan(question: str) -> Plan | None:
     """Pick the functions to call and the template to fill, or None when out of scope."""
-    plan = _choose_topic(question)
-    if plan and _REGION.search(question.lower()):
-        calls, compose = plan
-        return calls, partial(_all_regions, compose)
+    plan = _choose(question)
+    if plan and plan.calls and _REGION.search(question.lower()):
+        return plan._replace(compose=partial(_all_regions, plan.compose))
     return plan
 
 
-def _choose_topic(question: str) -> Plan | None:
-    sku = SKU.search(question)
-    if sku:
-        return [("product_detail", {"sku": sku.group().upper()})], _product
-    lowered = question.lower()
-    if _OTHER_PERIOD.search(lowered):
-        return [], _other_period
-    category = find_category(lowered)
+def _choose(question: str) -> Plan | None:
+    text = question.lower()
+    if asks_for_action(text):
+        return _decline(
+            "I can only read and project. I cannot change, approve or send anything.", "an order"
+        )
+    categories = find_categories(text)
+    skus = list(dict.fromkeys(s.upper() for s in SKU.findall(question)))
+    category = categories[0] if len(categories) == 1 else None
+
+    what_if = read_what_if(question)
+    if isinstance(what_if, Unclear):
+        return _ask_back(what_if)
+    if isinstance(what_if, Shocks):
+        return _what_if_plan(what_if, skus, category)
+    if len(skus) > 5:
+        return _ask_back(Unclear("I can compare up to five products.", "List five SKUs or fewer."))
+    if len(skus) > 1:
+        return Plan([("compare_products", {"skus": skus})], _comparison, "comparison of products")
+    if skus:
+        return Plan([("product_detail", {"sku": skus[0]})], _product, f"details of {skus[0]}")
+    if names_other_period(text):
+        return _decline(
+            "I can report the latest weeks and project the next four. I have no figures for other "
+            "periods.",
+            "a period without figures",
+        )
+    if names_threshold(text):
+        return _ask_back(
+            Unclear(
+                "I cannot filter by an exact figure.",
+                "For example: Which high-volume products have a low margin? In the Excel export "
+                "you can filter by any figure.",
+            )
+        )
+    if len(categories) > 1:
+        return Plan(
+            [("category_performance", {})],
+            partial(_several_categories, categories),
+            "comparison of categories, last 13 weeks",
+        )
+    return _products_plan(text, category) or _topic_plan(text, category)
+
+
+def _what_if_plan(what_if: Shocks, skus: list[str], category: str | None) -> Plan:
+    names = {
+        "price_change": "our prices",
+        "cost_change": "supplier costs",
+        "competitor_change": "competitor prices",
+        "demand_change": "demand",
+    }
+    said = " and ".join(f"{names[k]} {v:+.0%}" for k, v in what_if.changes.items())
+    where = skus[0] if skus else category or "the whole catalogue"
+    read_as = f"what if: {said}, for {where}, next four weeks"
+    if skus:
+        arguments = what_if.changes | {"sku": skus[0]}
+        return Plan([("run_scenario", arguments)], partial(_one_product, skus[0]), read_as)
+    if category:
+        arguments = what_if.changes | {"category": category}
+        compose = partial(_scoped, category, _scenario)
+        return Plan([("run_scenario", arguments)], compose, read_as)
+    return Plan([("run_scenario", dict(what_if.changes))], _scenario, read_as)
+
+
+def _products_plan(text: str, category: str | None) -> Plan | None:
+    """Questions about which products have some property."""
     scope = {"category": category} if category else {}
+    where = f" in {category}" if category else ""
 
     def scoped(compose: Compose) -> Compose:
         return partial(_scoped, category, compose) if category else compose
 
-    scenario = parse_scenario(lowered)
-    if scenario:
-        return [("run_scenario", scenario | scope)], scoped(_scenario)
-    if _PRODUCT_MARGINS.search(lowered) and "categor" not in lowered:
-        order = "highest" if _HIGH.search(lowered) else "lowest"
-        return [("product_margins", scope | {"order": order})], scoped(_product_margins)
-    topic = next((name for name, pattern in TOPICS if re.search(pattern, lowered)), None)
-    if category and topic in ("recommendations", "competitors"):
-        [(name, _)], compose = PLANS[topic]
-        return [(name, scope)], scoped(compose)
+    if re.match(r"(?:why|how)\b", text) or re.search(r"\bcategor", text):
+        return None
+    if _PRODUCT_MARGINS.search(text):
+        order = "highest" if _HIGH.search(text) else "lowest"
+        return Plan(
+            [("product_margins", scope | {"order": order})],
+            scoped(_product_margins),
+            f"products with the {order} margin{where}, last 13 weeks",
+        )
+    conditions = read_conditions(text)
+    if isinstance(conditions, Unclear):
+        return _ask_back(conditions)
+    only_stock = conditions is not None and set(conditions.arguments) == {"stock"}
+    if isinstance(conditions, Conditions) and (category or not only_stock):
+        return Plan(
+            [("find_products", scope | conditions.arguments)],
+            scoped(_found),
+            f"products that meet {len(conditions.arguments)} condition(s){where}",
+        )
+    return None
+
+
+def _topic_plan(text: str, category: str | None) -> Plan | None:
+    topic = next((name for name, pattern in TOPICS if re.search(pattern, text)), None)
+    if topic is None and category is None:
+        return None
+    if topic == "recommendations":
+        return _advice_plan(text, category)
+    if category and topic == "competitors":
+        [(name, _)], compose, read_as = PLANS[topic]
+        return Plan(
+            [(name, {"category": category})],
+            partial(_scoped, category, compose),
+            f"{read_as} in {category}",
+        )
     if category and topic in (None, "overview", "margin", "categories"):
-        return [("category_performance", {})], partial(_one_category, category)
-    return PLANS[topic] if topic else None
+        return Plan(
+            [("category_performance", {})],
+            partial(_one_category, category),
+            f"{category}, last 13 weeks",
+        )
+    return Plan(*PLANS[topic])
 
 
-def answer_offline(store: Store, question: str) -> tuple[AssistantAnswer, list[str]]:
-    """Answer from templates. Returns the answer and the functions used."""
+def _advice_plan(text: str, category: str | None) -> Plan:
+    scope = {"category": category} if category else {}
+    chosen = next((c for c, words in _ADVICE if re.search(rf"\b(?:{words})\b", text)), None)
+    both = re.search(r"\b(?:raise|increase)\w*", text) and re.search(r"\b(?:cut|lower)\w*", text)
+    if chosen and re.search(r"\bnot\b|n't\b", text):
+        return _ask_back(
+            Unclear(
+                "I cannot list products by what should not happen.",
+                "For example: Which prices should we keep?",
+            )
+        )
+    compose: Compose = _recommendations
+    read_as = "all price recommendations"
+    if chosen and not both:
+        compose = partial(_some_recommendations, chosen)
+        read_as = f"recommendations: {next(iter(chosen.values())).replace('_', ' ')}"
+        scope = scope | chosen
+    if category:
+        compose, read_as = partial(_scoped, category, compose), f"{read_as} in {category}"
+    return Plan([("price_recommendations", scope)], compose, read_as)
+
+
+def _one_product(sku: str, r: Results) -> AssistantAnswer:
+    answer = _scenario(r)
+    return answer.model_copy(update={"headline": f"{sku} only: {answer.headline}"})
+
+
+def answer_offline(store: Store, question: str) -> tuple[AssistantAnswer, list[str], str]:
+    """Answer from templates. Returns the answer, the functions used and how it was read."""
     plan = choose_plan(question)
     if plan is None:
-        return _out_of_scope("I can only help with this business's pricing data."), []
-    calls, compose = plan
+        return _out_of_scope("I can only help with this business's pricing data."), [], "off topic"
     try:
-        results = {name: call_tool(store, name, arguments) for name, arguments in calls}
+        results = {name: call_tool(store, name, arguments) for name, arguments in plan.calls}
     except LookupError as exc:
-        return _out_of_scope(f"No match: {exc.args[0]}."), []
-    return compose(results), list(results)
+        return _out_of_scope(f"No match: {exc.args[0]}."), [], plan.read_as
+    return plan.compose(results), list(results), plan.read_as
 
 
 def _out_of_scope(headline: str) -> AssistantAnswer:

@@ -20,12 +20,17 @@
     "regional_performance": 4,
     "stockout_cost": 10,
     "new_product_ramp": 60,
+    "contribution_waterfall": 10,
+    "loss_making_sales": 8,
+    "recommendation_performance": 0,
     "business_date": 1,
+    "business_settings": 1,
     "competitor_alerts": 270,
+    "data_imports": 0,
     "data_quality": 1,
     "elasticities": 1000,
     "feed_coverage": 514,
-    "forecast_holdout": 12999,
+    "forecast_holdout": 11999,
     "forecast_next": 16000,
     "model_runs": 3,
     "price_range": 1000,
@@ -33,7 +38,7 @@
     "product_week": 101363,
     "recommendation_history": 0,
     "recommendations": 1000,
-    "strategy_results": 924,
+    "strategy_results": 1188,
     "workflow_runs": 0
   }
 }

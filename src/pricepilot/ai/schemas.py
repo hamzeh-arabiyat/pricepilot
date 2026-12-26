@@ -67,6 +67,8 @@ class Envelope[T: BaseModel](BaseModel):
     answer: T
     sources: list[str] = Field(description="Allowlisted functions whose results were used")
     prompt_version: str
+    question: str | None = Field(None, description="The question answered, follow-ups completed")
+    read_as: str | None = Field(None, description="How the offline rules understood the question")
     model: str | None = None
     cached: bool = False
     fallback_reason: str | None = None

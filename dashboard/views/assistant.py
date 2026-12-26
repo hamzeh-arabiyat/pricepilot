@@ -11,8 +11,8 @@ from pricepilot.ai.schemas import Envelope
 
 EXAMPLES = [
     "Give me an executive summary",
-    "Which prices should we raise first?",
-    "Why did gross margin change?",
+    "Which prices should we raise?",
+    "Which high-volume products are losing margin?",
     "What did competitors do last week?",
     "What if supplier costs rise 15%?",
     "Compare the pricing strategies",
@@ -26,6 +26,8 @@ def _bullets(title: str, items: list[str]) -> None:
 
 def _provenance(envelope: Envelope) -> None:
     parts = [envelope.label]
+    if envelope.read_as:
+        parts.append(f"Question read as: {envelope.read_as}")
     if envelope.sources:
         parts.append("Data from " + ", ".join(s.replace("_", " ") for s in envelope.sources))
     if envelope.mode == "live":
@@ -58,7 +60,8 @@ def _chat(assistant: Assistant) -> None:
     question = typed or picked
     if question:
         with st.spinner("Working on it"):
-            history.append((question, assistant.ask(question)))
+            previous = history[-1][1].question if history else None
+            history.append((question, assistant.ask(question, previous)))
     for question, envelope in reversed(history):
         with st.chat_message("user", avatar=":material/person:"):
             st.markdown(_plain(question))
@@ -102,8 +105,8 @@ def render() -> None:
         "Claude answers by calling a fixed set of read-only functions, and every figure is checked "
         "against their results."
         if assistant.live
-        else "Offline mode: answers come from templates filled with live figures. No AI model is "
-        "used until an API key is set and AI is switched on."
+        else "Offline mode: fixed rules read the question and fill a template with current "
+        "figures. No AI model is used until an API key is set and AI is switched on."
     )
     ui.header("AI Pricing Assistant", note)
     ask, weekly = st.tabs(["Ask a question", "Weekly report"])

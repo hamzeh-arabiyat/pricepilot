@@ -20,6 +20,9 @@ class Question(BaseModel):
     question: str = Field(
         min_length=3, max_length=MAX_QUESTION, examples=["Why did gross margin change?"]
     )
+    previous: str | None = Field(
+        None, max_length=MAX_QUESTION, description="The question before, for follow-ups"
+    )
 
 
 def key_required_when_live(
@@ -39,7 +42,7 @@ AuthorizedAssistant = Annotated[Assistant, Depends(key_required_when_live)]
 @router.post("/assistant/query", tags=["assistant"], responses={401: {}, 403: {}})
 def query(assistant: AuthorizedAssistant, body: Question) -> Envelope[AssistantAnswer]:
     """Answer a pricing question. ``mode`` says whether Claude or the offline template replied."""
-    return assistant.ask(body.question)
+    return assistant.ask(body.question, body.previous)
 
 
 @router.get("/reports/weekly", tags=["assistant"], responses={401: {}, 403: {}})

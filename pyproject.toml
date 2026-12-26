@@ -66,6 +66,7 @@ src = ["src", "api", "dashboard", "tests", "scripts"]
 extend-exclude = ["notebooks", "evaluation/markets"]  # test markets stay byte for byte as written
 
 [tool.ruff.lint.per-file-ignores]
+"src/pricepilot/ai/questions.py" = ["E501"]  # one pattern per line
 "migrations/versions/*" = ["E501"]
 
 [tool.ruff.lint]

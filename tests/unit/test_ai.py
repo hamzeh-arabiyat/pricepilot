@@ -12,7 +12,7 @@ from pricepilot.ai import tools
 from pricepilot.ai.assistant import Assistant
 from pricepilot.ai.client import FALLBACK_BETA, build_client, tool_definitions
 from pricepilot.ai.grounding import unsupported_numbers
-from pricepilot.ai.offline import choose_plan, parse_scenario
+from pricepilot.ai.offline import choose_plan
 from pricepilot.ai.schemas import Usage
 from pricepilot.ai.usage import MemoryLedger, cost_usd, usage_from_response
 from pricepilot.config import Settings
@@ -314,15 +314,6 @@ def test_cost_includes_cache_and_fallback_attempts() -> None:
 )
 def test_offline_routing(question: str, expected: str) -> None:
     assert choose_plan(question)[0][0][0] == expected
-
-
-def test_offline_scenario_parsing() -> None:
-    assert parse_scenario("what if competitors cut prices by 10%") == {"competitor_change": -0.10}
-    assert parse_scenario("what if costs rise 15 percent") == {"cost_change": 0.15}
-    assert parse_scenario("what if demand falls 20%") == {"demand_change": -0.20}
-    assert parse_scenario("what if we raise prices 5%") == {"price_change": 0.05}
-    assert parse_scenario("margin was 15%") is None
-    assert parse_scenario("what if costs rise 900%") is None
 
 
 def test_out_of_scope_question_says_so() -> None:

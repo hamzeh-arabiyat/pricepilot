@@ -15,7 +15,12 @@ from typing import Literal
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
-from pricepilot.analytics.metrics import overview, recommendation_totals, strategy_losses
+from pricepilot.analytics.metrics import (
+    EVIDENCE_NOTE,
+    overview,
+    recommendation_totals,
+    strategy_losses,
+)
 from pricepilot.services.scenarios import ScenarioRequest, simulate_scenario
 from pricepilot.services.store import Store, data_origin, latest_run, load_optimizer_inputs
 from pricepilot.services.training import json_safe
@@ -39,7 +44,33 @@ class RecommendationFilter(ToolInput):
     action: Literal["increase", "decrease", "maintain", "manual_review"] | None = Field(
         None, description="Recommended action, or null for all"
     )
+    decision: Literal["pending", "approved", "rejected"] | None = Field(
+        None, description="Decision so far, or null for all"
+    )
     limit: int = Field(8, ge=1, le=20, description="Products to list, largest impact first")
+
+
+class ProductSearch(ToolInput):
+    """Every condition given must hold. High and low mean the top and bottom quarter."""
+
+    category: str | None = Field(None, description="Exact category name, or null for all")
+    volume: Literal["high", "low"] | None = Field(None, description="Units sold in 13 weeks")
+    margin: Literal["high", "low"] | None = Field(None, description="Gross margin in 13 weeks")
+    margin_trend: Literal["falling"] | None = Field(
+        None, description="Unit cost rose over six months and the price did not follow"
+    )
+    stock: Literal["at_risk", "excess"] | None = Field(None, description="Stock position")
+    price_position: Literal["above", "below"] | None = Field(
+        None, description="List price at least 5% above or below the average competitor"
+    )
+    sensitivity: Literal["high", "low"] | None = Field(
+        None, description="Estimated price sensitivity, products with weak evidence left out"
+    )
+    limit: int = Field(8, ge=1, le=20, description="Products to list, largest revenue first")
+
+
+class ProductComparison(ToolInput):
+    skus: list[str] = Field(min_length=2, max_length=5, description="SKUs to compare")
 
 
 class MarginFilter(ToolInput):
@@ -65,6 +96,7 @@ class ScenarioInput(ToolInput):
     competitor_change: float = Field(0.0, ge=-0.5, le=0.5)
     demand_change: float = Field(0.0, ge=-0.9, le=2.0)
     category: str | None = Field(None, description="Exact category name, or null for all")
+    sku: str | None = Field(None, max_length=20, description="One product, or null for all")
 
 
 def clean_text(value: str) -> str:
@@ -150,6 +182,8 @@ def price_recommendations(store: Store, args: RecommendationFilter) -> dict:
     totals = recommendation_totals(frame)
     if args.action:
         frame = frame[frame["action"] == args.action]
+    if args.decision:
+        frame = frame[frame["status"] == args.decision]
     columns = [
         "sku",
         "product_name",
@@ -167,7 +201,76 @@ def price_recommendations(store: Store, args: RecommendationFilter) -> dict:
         "risk",
     ]
     ranked = frame.sort_values("profit_impact", ascending=False)
-    return {"horizon_weeks": 4, "totals": totals, "products": _rows(ranked, columns, args.limit)}
+    return {
+        "horizon_weeks": 4,
+        "totals": totals,
+        "matching": len(ranked),
+        "products": _rows(ranked, columns, args.limit),
+        "evidence": EVIDENCE_NOTE,
+    }
+
+
+def find_products(store: Store, args: ProductSearch) -> dict:
+    """Products that meet every condition, with the definition of each condition."""
+    everything = store.load("product_snapshot")
+    sold = everything["revenue_13w"].where(everything["revenue_13w"] > 0)
+    everything["gross_margin_pct"] = everything["gross_profit_13w"] / sold
+    frame, definitions = _in_category(everything, args.category), []
+
+    def quarter(values: pd.Series, side: str, name: str) -> pd.Series:
+        """Cut-offs come from the whole catalogue, so a category never moves them."""
+        limit = float(values.quantile(0.75 if side == "high" else 0.25))
+        place = "top" if side == "high" else "bottom"
+        definitions.append(f"{name}: {place} quarter of the catalogue")
+        return values >= limit if side == "high" else values <= limit
+
+    if args.volume:
+        frame = frame[quarter(everything["units_13w"], args.volume, "Units sold in 13 weeks")]
+    if args.margin:
+        kept = quarter(everything["gross_margin_pct"], args.margin, "Gross margin over 13 weeks")
+        frame = frame[kept.reindex(frame.index)]
+    if args.margin_trend:
+        gaps = store.load("cost_passthrough_gaps")["product_id"]
+        frame = frame[frame["product_id"].isin(gaps)]
+        definitions.append(
+            "Falling margin: unit cost rose more than 3% in six months and the list price rose by "
+            "less than half of that"
+        )
+    if args.stock:
+        status = {"at_risk": "At risk", "excess": "Excess"}[args.stock]
+        health = store.load("inventory_health")
+        chosen = health.loc[health["inventory_status"] == status, "product_id"]
+        frame = frame[frame["product_id"].isin(chosen)]
+        definitions.append(f"Stock position: {status.lower()}")
+    if args.price_position:
+        index = frame["list_price_index"]
+        frame = frame[index >= 105 if args.price_position == "above" else index <= 95]
+        definitions.append(f"List price: 5% or more {args.price_position} the average competitor")
+    if args.sensitivity:
+        reliable = store.load("elasticities").query("reliability != 'low'")
+        strength = reliable.set_index("product_id")["elasticity"].abs()
+        kept = quarter(strength, args.sensitivity, "Estimated price sensitivity")
+        frame = frame[frame["product_id"].isin(kept.index[kept])]
+    advice = store.load("recommendations")
+    columns = ["product_id", "action", "recommended_price", "profit_impact"]
+    frame = frame.merge(advice.reindex(columns=columns), on="product_id", how="left")
+    ranked = frame.sort_values("revenue_13w", ascending=False)
+    shown = ["sku", "product_name", "category_name", "units_13w", "revenue_13w",
+             "gross_margin_pct", "list_price", "list_price_index", "weeks_of_supply",
+             *columns[1:]]  # fmt: skip
+    return {
+        "weeks": 13,
+        "definitions": definitions,
+        "matching": len(ranked),
+        "revenue_13w": float(ranked["revenue_13w"].sum()),
+        "products": _rows(ranked, shown, args.limit),
+    }
+
+
+def compare_products(store: Store, args: ProductComparison) -> dict:
+    """The same facts for several products, side by side."""
+    wanted = list(dict.fromkeys(sku.upper() for sku in args.skus))
+    return {"products": [product_detail(store, ProductLookup(sku=sku)) for sku in wanted]}
 
 
 def product_detail(store: Store, args: ProductLookup) -> dict:
@@ -305,7 +408,14 @@ def strategy_simulation(store: Store, _: NoInput) -> dict:
 
 def run_scenario(store: Store, args: ScenarioInput) -> dict:
     """Four-week projection under shocks, with prices held and with prices re-optimized."""
-    request = ScenarioRequest(**args.model_dump())
+    product_id = None
+    if args.sku:
+        snapshot = store.load("product_snapshot")
+        match = snapshot.loc[snapshot["sku"].str.upper() == args.sku.upper(), "product_id"]
+        if match.empty:
+            raise LookupError(f"no product has SKU {clean_text(args.sku)!r}")
+        product_id = int(match.iloc[0])
+    request = ScenarioRequest(**args.model_dump(exclude={"sku"}), product_id=product_id)
     inputs = load_optimizer_inputs(store)
     result = simulate_scenario(inputs, request, data_origin(store)).model_dump()
     outcomes = ("baseline", "scenario", "reoptimized")
@@ -354,6 +464,17 @@ TOOLS: dict[str, Tool] = {
         MarginFilter,
         "Products with the lowest or highest gross margin over the last 13 weeks, in total or by "
         "category.",
+    ),
+    "find_products": Tool(
+        find_products,
+        ProductSearch,
+        "Products that meet several conditions at once, such as high volume and falling margin. "
+        "Returns how each condition is defined and how many products match.",
+    ),
+    "compare_products": Tool(
+        compare_products,
+        ProductComparison,
+        "Price, cost, competitors, stock, elasticity and recommendation for two to five SKUs.",
     ),
     "price_recommendations": Tool(
         price_recommendations,

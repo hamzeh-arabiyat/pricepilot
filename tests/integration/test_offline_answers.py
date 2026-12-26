@@ -30,6 +30,15 @@ QUESTIONS = [
     "Which tires have the highest margin?",
     "How are batteries doing in the Midwest?",
     "Which filter prices should we raise?",
+    "Which prices should we lower?",
+    "Which products need manual review?",
+    "Show me the pending recommendations",
+    "Which high-volume products are losing margin?",
+    "Which slow-moving products have excess stock?",
+    "Which price-sensitive tires are priced above competitors?",
+    "Compare tires and batteries",
+    "Which category has the lowest margin?",
+    "What if costs rise 10% and competitors raise prices by 4%?",
 ]
 
 
@@ -93,7 +102,7 @@ def test_database_ledger_adds_up_todays_spend(trained) -> None:
 
 def test_a_what_if_about_one_category_leaves_the_others_out(assistant, store) -> None:
     """Regression: a question about brake pads was once applied to the whole catalogue."""
-    calls, _ = choose_plan("What if we cut brake pad prices by 5%?")
+    calls, *_ = choose_plan("What if we cut brake pad prices by 5%?")
     assert calls == [("run_scenario", {"price_change": -0.05, "category": "Brake Components"})]
     snapshot = store.load("product_snapshot")
     brakes = int((snapshot["category_name"] == "Brake Components").sum())
@@ -109,6 +118,51 @@ def test_margin_ranking_answers_the_question_asked(assistant, store) -> None:
         margin.idxmin() in assistant.ask("Which products have the lowest margin?").answer.headline
     )
     assert margin.idxmax() in assistant.ask("Which products have the best margin?").answer.headline
+
+
+def test_product_search_applies_every_condition(assistant, store) -> None:
+    result = call_tool(store, "find_products", {"volume": "high", "margin_trend": "falling",
+                                                "limit": 20})  # fmt: skip
+    snapshot = store.load("product_snapshot").set_index("sku")
+    gaps = set(store.load("cost_passthrough_gaps")["sku"])
+    cut = snapshot["units_13w"].quantile(0.75)
+    expected = {sku for sku in gaps if snapshot.at[sku, "units_13w"] >= cut}
+    assert result["matching"] == len(expected)
+    assert {p["sku"] for p in result["products"]} <= expected
+    answer = assistant.ask("Which high-volume products are losing margin?").answer
+    assert "top quarter" in answer.summary
+
+
+def test_a_list_of_cuts_holds_only_cuts(assistant, store) -> None:
+    result = assistant.ask("Which prices should we lower?")
+    frame = store.load("recommendations")
+    cuts = frame[frame["action"] == "decrease"]
+    word = "is 1 proposed" if len(cuts) == 1 else f"are {len(cuts)} proposed"
+    assert word in result.answer.headline
+    assert "price cut" in result.answer.headline
+    assert result.read_as == "recommendations: decrease"
+
+
+def test_products_are_compared_side_by_side(assistant, store) -> None:
+    first, second = store.load("product_snapshot")["sku"].head(2)
+    result = assistant.ask(f"Compare {first} and {second}")
+    assert result.sources == ["compare_products"]
+    assert [p.split(":")[0] for p in result.answer.key_points] == [first, second]
+
+
+def test_a_what_if_about_one_product_covers_one_product(assistant, store) -> None:
+    sku = store.load("product_snapshot")["sku"].iloc[0]
+    result = assistant.ask(f"What if we raise {sku} by 5%?")
+    assert result.answer.headline.startswith(f"{sku} only: With our prices +5.0%")
+    assert "Products included: 1." in result.answer.key_points
+
+
+def test_follow_ups_keep_the_earlier_question(assistant) -> None:
+    first = assistant.ask("What if we raise tire prices 5%?")
+    second = assistant.ask("And for batteries?", first.question)
+    third = assistant.ask("What about 8%?", second.question)
+    assert second.read_as == "what if: our prices +5%, for Batteries, next four weeks"
+    assert third.read_as == "what if: our prices +8%, for Batteries, next four weeks"
 
 
 @pytest.mark.parametrize("question", ["What will revenue be in 2030?", "Sales for next year?"])

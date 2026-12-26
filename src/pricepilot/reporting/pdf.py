@@ -320,8 +320,8 @@ def _evidence(store: Store) -> str:
         f"{preferred['elasticity']:.2f} (95% interval {preferred['ci_low']:.2f} to "
         f"{preferred['ci_high']:.2f}), estimated from supplier cost changes "
         f"and resampled by supplier. "
-        f"{reliability.get('low', 0)} products have too little evidence of their own, so their prices are changed only to pass on "
-        "a supplier increase or after a manual review."
+        f"{reliability.get('low', 0)} products have too little evidence of their own, so their "
+        "prices change only to pass on a supplier increase or after a manual review."
     )
 
 

@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from pricepilot.ai.client import AIUnavailableError, ClaudeRunner, build_client
 from pricepilot.ai.offline import WEEKLY_CALLS, answer_offline, weekly_report
+from pricepilot.ai.questions import complete_follow_up
 from pricepilot.ai.schemas import AssistantAnswer, Envelope, WeeklyReport
 from pricepilot.ai.tools import as_tool_result, call_tool
 from pricepilot.ai.usage import DatabaseLedger, Ledger, MemoryLedger
@@ -70,22 +71,28 @@ class Assistant:
     def mode(self) -> str:
         return "live" if self.live else "offline"
 
-    def ask(self, question: str) -> Envelope[AssistantAnswer]:
-        """Answer one question. Never raises for AI problems; it falls back instead."""
-        question = question.strip()[:MAX_QUESTION]
+    def ask(self, question: str, previous: str | None = None) -> Envelope[AssistantAnswer]:
+        """Answer one question. Never raises for AI problems; it falls back instead.
+
+        ``previous`` is the question asked before, so "and for tires?" can be understood.
+        """
+        question = complete_follow_up(question.strip()[:MAX_QUESTION], previous)
         reason = None
         if self.runner:
             try:
-                return self._live(question, AssistantAnswer, ASSISTANT_PROMPT)
+                envelope = self._live(question, AssistantAnswer, ASSISTANT_PROMPT)
+                return envelope.model_copy(update={"question": question})
             except AIUnavailableError as exc:
                 reason = str(exc)
-        answer, sources = answer_offline(self.store, question)
+        answer, sources, read_as = answer_offline(self.store, question)
         return Envelope[AssistantAnswer](
             mode="offline",
             label=OFFLINE_LABEL,
             answer=answer,
             sources=sources,
-            prompt_version="offline_v1",
+            prompt_version="offline_v2",
+            question=question,
+            read_as=read_as,
             fallback_reason=reason,
         )
 
