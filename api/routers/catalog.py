@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from api.dependencies import AssistantDep, PageDep, StoreDep
 from api.schemas import (
     CompetitorAnalytics,
+    DatabaseId,
     Elasticity,
     Health,
     Overview,
@@ -20,7 +21,7 @@ from api.schemas import (
 )
 from pricepilot import __version__
 from pricepilot.analytics.metrics import overview, recommendation_totals
-from pricepilot.services.store import latest_run
+from pricepilot.services.store import data_origin, latest_run
 from pricepilot.services.training import json_safe
 
 router = APIRouter()
@@ -36,8 +37,9 @@ def by_category(frame: pd.DataFrame, category: str | None) -> pd.DataFrame:
 @router.get("/health", tags=["system"])
 def health(store: StoreDep, assistant: AssistantDep) -> Health:
     """Report readiness. ``degraded`` means the data or models are not in place yet."""
-    last_week, trained = None, False
+    last_week, trained, origin = None, False, None
     try:
+        origin = data_origin(store)
         last_week = store.load("business_date")["last_week"].iloc[0]
         trained = latest_run(store, "forecast") is not None
     except (SQLAlchemyError, IndexError):
@@ -46,6 +48,7 @@ def health(store: StoreDep, assistant: AssistantDep) -> Health:
         status="ok" if last_week and trained else "degraded",
         version=__version__,
         data_source="snapshot" if store.read_only else "postgres",
+        data=origin,
         last_data_week=last_week,
         models_trained=trained,
         ai_mode=assistant.mode,
@@ -58,7 +61,9 @@ def list_products(
     page: PageDep,
     category: CategoryQuery = None,
     search: Annotated[str | None, Query(max_length=60, description="SKU or name contains")] = None,
-    sort: Literal["product_id", "revenue_13w", "contribution_13w", "price_index"] = "product_id",
+    sort: Literal[
+        "product_id", "revenue_13w", "contribution_13w", "list_price_index"
+    ] = "product_id",
 ) -> Page[Product]:
     """Products with current price, cost, competitor position and recent sales."""
     frame = by_category(store.load("product_snapshot"), category)
@@ -70,12 +75,11 @@ def list_products(
 
 
 @router.get("/products/{product_id}", tags=["products"], responses={404: {}})
-def get_product(store: StoreDep, product_id: Annotated[int, Path(ge=1)]) -> ProductDetail:
+def get_product(store: StoreDep, product_id: Annotated[DatabaseId, Path()]) -> ProductDetail:
     """One product with its elasticity, latest recommendation and last 26 weeks."""
 
     def rows(name: str) -> list[dict]:
-        frame = store.load(name)
-        return json_safe(frame[frame["product_id"] == product_id])
+        return json_safe(store.load(name, product_id))
 
     product = rows("product_snapshot")
     if not product:

@@ -58,20 +58,25 @@ def _forecasts(simulation: dict | None) -> None:
         ui.show(figure, "accuracy", "Weighted forecast error by model", 350)
     with right:
         number = st.column_config.NumberColumn
-        columns = ["model", "cv_wape", "test_wape", "test_mae", "test_rmse", "test_bias"]
+        columns = ["model", "cv_wape_4w", "test_wape_4w", "test_wape", "test_mae", "test_bias"]
         st.dataframe(
             comparison[columns],
             hide_index=True,
             column_config={
                 "model": "Model",
-                "cv_wape": number(
-                    "Validation WAPE",
+                "cv_wape_4w": number(
+                    "Validation error",
                     format="percent",
-                    help="Rolling-origin mean, used to choose.",
+                    help="Weighted error of four-week product totals over rolling periods. "
+                    "Used to choose the model.",
                 ),
-                "test_wape": number("Test WAPE", format="percent", help="Weekly, by region."),
+                "test_wape_4w": number(
+                    "Test error", format="percent", help="The same measure on later, unused weeks."
+                ),
+                "test_wape": number(
+                    "Weekly test error", format="percent", help="By week and region."
+                ),
                 "test_mae": number("Test MAE", format="%.2f"),
-                "test_rmse": number("Test RMSE", format="%.2f"),
                 "test_bias": number("Test bias", format="percent"),
             },
         )

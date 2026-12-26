@@ -93,7 +93,7 @@ class ClaudeRunner:
         outcome, tool_rounds, resent, corrected = "error", 0, False, False
         try:
             while True:
-                response = self._create(system, messages, output)
+                response = self._create(system, messages, output, usage.cost_usd)
                 usage = add(usage, usage_from_response(response, self.settings.ai_model))
                 model = response.model or model
                 stop = response.stop_reason
@@ -139,8 +139,10 @@ class ClaudeRunner:
             if usage.input_tokens or usage.output_tokens:
                 self.ledger.record(model, prompt_version, usage, outcome)
 
-    def _create(self, system: str, messages: list[dict], output: type[BaseModel]) -> object:
-        self._check_budget(system, messages)
+    def _create(
+        self, system: str, messages: list[dict], output: type[BaseModel], spent: float
+    ) -> object:
+        self._check_budget(system, messages, spent)
         return self.client.beta.messages.create(
             model=self.settings.ai_model,
             max_tokens=self.settings.ai_max_output_tokens,
@@ -156,15 +158,18 @@ class ClaudeRunner:
             fallbacks="default",  # a declined request is retried once on another Claude model
         )
 
-    def _check_budget(self, system: str, messages: list[dict]) -> None:
-        """Refuse a call whose worst case would exceed what is left of the daily budget."""
+    def _check_budget(self, system: str, messages: list[dict], spent: float) -> None:
+        """Refuse a call whose worst case would exceed what is left of the daily budget.
+
+        ``spent`` is the cost of this question so far, which the ledger does not hold yet.
+        """
         characters = len(system) + len(str(self.tools)) + len(str(messages))
         worst = cost_usd(
             self.settings.ai_model,
             characters // CHARACTERS_PER_TOKEN,
             self.settings.ai_max_output_tokens,
         )
-        if self.ledger.spent_today() + worst > self.settings.ai_daily_budget_usd:
+        if self.ledger.spent_today() + spent + worst > self.settings.ai_daily_budget_usd:
             raise AIUnavailableError("the daily AI budget is used up")
 
     def _execute(

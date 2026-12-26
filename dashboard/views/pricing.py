@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import secrets
+from collections.abc import Callable
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -10,9 +10,11 @@ import streamlit as st
 
 from dashboard import components as ui
 from dashboard.theme import ACTION_COLORS, BLUE, CONTEXT, NAVY, TEAL
-from pricepilot.analytics.metrics import recommendation_totals
+from pricepilot.analytics.metrics import EVIDENCE_NOTE, approval_totals, recommendation_totals
 from pricepilot.config import get_settings
-from pricepilot.services.recommendations import InvalidTransitionError, decide
+from pricepilot.optimization import PricingPolicy
+from pricepilot.reporting.workbook import approved_price_list, pricing_workbook
+from pricepilot.services.recommendations import InvalidTransitionError, decide, decide_many
 from pricepilot.services.scenarios import price_curve
 from pricepilot.services.store import get_store, load_optimizer_inputs
 
@@ -23,6 +25,11 @@ LEVELS = ["high", "medium", "low"]
 def _curve(product_id: int) -> pd.DataFrame:
     inputs = load_optimizer_inputs(get_store())
     return price_curve(inputs[inputs["product_id"] == product_id])
+
+
+@st.cache_data(ttl=ui.CACHE_SECONDS)
+def _workbook() -> bytes:
+    return pricing_workbook(get_store())
 
 
 def _filters(frame: pd.DataFrame) -> pd.DataFrame:
@@ -98,12 +105,12 @@ def _scatter(frame: pd.DataFrame) -> None:
     ui.show(figure, "impact", "Scatter of price change against projected contribution gain", 340)
 
 
-def _table(frame: pd.DataFrame) -> int | None:
+def _table(frame: pd.DataFrame) -> list[int]:
     columns = [
         "sku", "product_name", "action", "current_price", "recommended_price", "price_change_pct",
         "profit_impact", "probability_of_gain", "risk", "confidence", "elasticity",
         "competitor_avg_price", "category_name", "current_margin_pct", "projected_margin_pct",
-        "profit_impact_low", "profit_impact_high", "status",
+        "profit_impact_low", "profit_impact_high", "status", "approved_price", "effective_date",
     ]  # fmt: skip
     money = {"format": "dollar"}
     number = st.column_config.NumberColumn
@@ -112,7 +119,7 @@ def _table(frame: pd.DataFrame) -> int | None:
         hide_index=True,
         height=380,
         on_select="rerun",
-        selection_mode="single-row",
+        selection_mode="multi-row",
         key="recommendation_table",
         column_config={
             "sku": "SKU",
@@ -133,10 +140,11 @@ def _table(frame: pd.DataFrame) -> int | None:
             "confidence": "Confidence",
             "risk": "Risk",
             "status": "Status",
+            "approved_price": number("Approved price", **money),
+            "effective_date": st.column_config.DateColumn("From"),
         },
     )
-    rows = event["selection"]["rows"]
-    return rows[0] if rows and rows[0] < len(frame) else None
+    return [row for row in event["selection"]["rows"] if row < len(frame)]
 
 
 def _curve_chart(row: pd.Series, column: str, title: str, color: str, money: bool) -> go.Figure:
@@ -173,17 +181,57 @@ def _curve_chart(row: pd.Series, column: str, title: str, color: str, money: boo
         marks.append((row["recommended_price"], "Recommended", "top right"))
     for price, name, position in marks:
         figure.add_vline(
-            x=price, line={"color": NAVY, "width": 1.2, "dash": "dash"},
-            annotation_text=name, annotation_position=position,
-        )  # fmt: skip
+            x=price,
+            line={"color": NAVY, "width": 1.2, "dash": "dash"},
+            annotation_text=name,
+            annotation_position=position,
+        )
     figure.update_xaxes(tickprefix="$", title="List price")
     figure.update_yaxes(tickformat="$~s" if money else ",.0f", title=title, rangemode="tozero")
     return figure
 
 
+def _numbers(row: pd.Series) -> None:
+    """Current and projected values side by side."""
+    before_units, after_units = row["current_demand"], row["projected_demand"]
+    table = pd.DataFrame(
+        {
+            "": ["List price", "Contribution margin", "Units", "Revenue", "Contribution"],
+            "Now": [
+                f"${row['current_price']:,.2f}",
+                f"{row['current_margin_pct']:.1%}",
+                f"{before_units:,.0f}",
+                f"${row['current_revenue']:,.0f}",
+                f"${row['current_profit']:,.0f}",
+            ],
+            "Recommended": [
+                f"${row['recommended_price']:,.2f}",
+                f"{row['projected_margin_pct']:.1%}",
+                f"{after_units:,.0f}",
+                f"${row['current_revenue'] + row['revenue_impact']:,.0f}",
+                f"${row['current_profit'] + row['profit_impact']:,.0f}",
+            ],
+            "Change": [
+                f"{row['price_change_pct']:+.1%}",
+                f"{100 * (row['projected_margin_pct'] - row['current_margin_pct']):+.1f} pts",
+                f"{after_units / before_units - 1:+.1%}" if before_units else "",
+                ui.signed_dollars(row["revenue_impact"]),
+                f"{ui.signed_dollars(row['profit_impact'])} "
+                f"({ui.signed_dollars(row['profit_impact_low'])} to "
+                f"{ui.signed_dollars(row['profit_impact_high'])})",
+            ],
+        }
+    )
+    st.dataframe(table, hide_index=True)
+    st.caption("Four weeks. The range in brackets covers 90% of the simulated outcomes.")
+
+
 def _detail(row: pd.Series) -> None:
     st.subheader(f"{row['product_name']} ({row['sku']})")
-    st.markdown(row["rationale"].replace("$", r"\$"))
+    st.markdown(ui.plain(row["rationale"]))
+    if row["failure_conditions"]:
+        st.markdown(f"**When this fails:** {ui.plain(row['failure_conditions'])}")
+    _numbers(row)
     left, right = st.columns(2)
     with left:
         figure = _curve_chart(row, "profit", "Contribution, 4 weeks", TEAL, True)
@@ -193,48 +241,150 @@ def _detail(row: pd.Series) -> None:
         ui.show(figure, "demand_curve", "Expected units at each price with a 90% range")
     st.caption(
         "Shaded bands show elasticity and forecast uncertainty. The dotted line covers prices more "
-        "than 5% outside last year's range, where the model has no evidence. The engine never "
-        "recommends those."
+        "than 5% outside last year's range, where the model has no evidence. The engine goes "
+        "there only to pass on a supplier cost increase, and the text above then says so."
     )
 
 
+def _may_decide() -> bool:
+    store = get_store()
+    if store.read_only:
+        st.info("Approvals are switched off in this read-only demo.")
+    elif get_settings().api_key is None:
+        st.info("Set PRICEPILOT_API_KEY to switch on approvals.")
+    else:
+        return True
+    return False
+
+
+def _buttons() -> bool | None:
+    """True to approve, False to reject, None when neither was pressed."""
+    approve, reject, _ = st.columns([1, 1, 4])
+    approved = approve.form_submit_button("Approve", type="primary", width="stretch")
+    rejected = reject.form_submit_button("Reject", width="stretch")
+    return approved if approved or rejected else None
+
+
+def _record(action: Callable[[], object]) -> None:
+    try:
+        action()
+    except InvalidTransitionError as exc:
+        text = f"{exc}."
+        st.error(ui.plain(text[0].upper() + text[1:]))
+    else:
+        st.cache_data.clear()
+        st.toast("Decision recorded. No real price was changed.")
+        st.rerun()
+
+
 def _decision(row: pd.Series) -> None:
+    """Decide on one product, if needed at another price."""
     if row["status"] != "pending":
         label = "no action needed" if row["status"] == "no_action" else row["status"]
-        st.info(f"Status: {label}.")
+        if row["status"] == "approved":
+            label += f" at ${row['approved_price']:,.2f} from {row['effective_date']}"
+        st.info(f"Status: {ui.plain(label)}.")
         return
-    store, key = get_store(), get_settings().api_key
-    if store.read_only or key is None:
-        st.info(
-            "Approvals are switched off in this read-only demo."
-            if store.read_only
-            else "Set PRICEPILOT_API_KEY to switch on approvals."
+    if not _may_decide():
+        return
+    recommendation_id = int(row["recommendation_id"])
+    with st.form(f"decision_{recommendation_id}"):
+        first, second = st.columns([1, 1, 2]), st.columns(2)
+        actor = first[0].text_input("Your name")
+        key = first[1].text_input("Access key", type="password")
+        note = first[2].text_input("Note (required for manual-review items)", max_chars=500)
+        price = second[0].number_input(
+            "Price to approve", min_value=0.01, value=float(row["recommended_price"]), step=0.01
         )
+        start = second[1].date_input("Starts on", value=row["as_of_date"])
+        approved = _buttons()
+    if approved is None or not ui.may_write(actor, key):
         return
-    with st.form(f"decision_{row['recommendation_id']}"):
-        columns = st.columns([1.2, 1.2, 2.6])
+    _record(
+        lambda: decide(
+            get_store().engine,
+            recommendation_id,
+            approved,
+            actor.strip()[:60],
+            note,
+            price if approved else None,
+            start if approved else None,
+        )
+    )
+
+
+def _bulk_decision(rows: pd.DataFrame) -> None:
+    """Decide on several products at their recommended prices."""
+    waiting = rows[(rows["status"] == "pending") & (rows["action"] != "manual_review")]
+    skipped = len(rows) - len(waiting)
+    st.subheader(f"{len(waiting):,} selected recommendations")
+    if skipped:
+        st.caption(
+            f"{skipped:,} more selected rows are not included: they are already decided, need no "
+            "change, or need a manual review of their own."
+        )
+    if waiting.empty or not _may_decide():
+        return
+    totals = recommendation_totals(waiting)
+    st.markdown(
+        ui.plain(
+            f"Together {ui.signed_dollars(totals['profit_impact'])} of contribution over four "
+            f"weeks and {totals['units_change_pct']:+.1%} units on these products."
+        )
+    )
+    with st.form("bulk_decision"):
+        columns = st.columns([1, 1, 2])
         actor = columns[0].text_input("Your name")
-        entered = columns[1].text_input("Access key", type="password")
-        note = columns[2].text_input("Note (required for manual-review items)")
-        approve, reject, _ = st.columns([1, 1, 5])
-        approved = approve.form_submit_button("Approve", type="primary", width="stretch")
-        rejected = reject.form_submit_button("Reject", width="stretch")
-    if not (approved or rejected):
+        key = columns[1].text_input("Access key", type="password")
+        note = columns[2].text_input("Note", max_chars=500)
+        approved = _buttons()
+    if approved is None or not ui.may_write(actor, key):
         return
-    if not secrets.compare_digest(entered.encode(), key.get_secret_value().encode()):
-        st.error("The access key is not correct.")
-    elif len(actor.strip()) < 2:
-        st.error("Enter your name. It is kept in the audit trail.")
+    ids = [int(i) for i in waiting["recommendation_id"]]
+    _record(lambda: decide_many(get_store().engine, ids, approved, actor.strip()[:60], note))
+
+
+def _approved(everything: pd.DataFrame) -> None:
+    """What has been approved so far, whether it keeps volume, and the files to take away."""
+    st.divider()
+    st.subheader("Approved prices")
+    totals = approval_totals(everything)
+    left, middle, right = st.columns([2.4, 1, 1], vertical_alignment="center")
+    if totals["approved"]:
+        left.markdown(
+            ui.plain(
+                f"{totals['approved']:,} approved, {ui.signed_dollars(totals['profit_impact'])} "
+                f"projected contribution over four weeks and {totals['volume_change_pct']:+.1%} "
+                "volume across the catalogue."
+            )
+        )
+        floor = PricingPolicy().min_portfolio_volume
+        if floor and totals["volume_change_pct"] < floor - 1:
+            st.warning(
+                "The approved prices together lose more volume than the policy allows. The engine "
+                "balances increases with cuts, so review the open decreases as well."
+            )
+        middle.download_button(
+            "Price list (CSV)",
+            approved_price_list(get_store()).to_csv(index=False).encode(),
+            file_name="approved_prices.csv",
+            mime="text/csv",
+            icon=":material/download:",
+            width="stretch",
+        )
     else:
-        try:
-            recommendation_id = int(row["recommendation_id"])
-            decide(store.engine, recommendation_id, approved, actor.strip()[:60], note[:500])
-        except InvalidTransitionError as exc:
-            st.error(f"{exc}.".capitalize())
-        else:
-            st.cache_data.clear()
-            st.toast("Decision recorded. No real price was changed.")
-            st.rerun()
+        left.markdown("Nothing has been approved yet.")
+    right.download_button(
+        "Excel workbook",
+        _workbook(),
+        file_name="pricepilot_pricing_review.xlsx",
+        icon=":material/table:",
+        width="stretch",
+    )
+    st.caption(
+        "The workbook holds every recommendation with formulas, a what-if calculator and room for "
+        "decisions. Neither file changes a price in any system."
+    )
 
 
 def render() -> None:
@@ -245,17 +395,26 @@ def render() -> None:
         "records a decision without changing any live price.",
     )
     everything = ui.load("recommendations")
+    if everything.empty:
+        st.info("There are no recommendations yet. Run `pricepilot optimize`.")
+        return
     frame = _filters(everything).reset_index(drop=True)
     if frame.empty:
         st.info("No recommendations match these filters.")
         return
     _summary(frame, everything["current_demand"].sum())
-    _scatter(frame)
     st.subheader("Recommendations")
-    st.caption("Select a row to see its price curve and record a decision.")
+    st.caption(
+        "Select one row to see its price curve and decide. Select several to decide together. "
+        + EVIDENCE_NOTE
+    )
     selected = _table(frame)
     ui.download(frame.drop(columns=["binding_constraints"]), "recommendations")
-    row = frame.iloc[selected or 0]
-    st.divider()
-    _detail(row)
-    _decision(row)
+    if len(selected) > 1:
+        _bulk_decision(frame.iloc[selected])
+    else:
+        row = frame.iloc[selected[0] if selected else 0]
+        _detail(row)
+        _decision(row)
+    _approved(everything)
+    _scatter(frame)

@@ -13,11 +13,12 @@ from pricepilot.database.models import AIUsage
 # US dollars per million tokens: input, output, cache read. Cache writes cost 1.25x input.
 # Source: Anthropic price list, checked December 2026. Update when prices change.
 PRICES: dict[str, tuple[float, float, float]] = {
+    "claude-fable-5-2": (8.00, 40.00, 0.20),
     "claude-opus-5-6": (4.00, 20.00, 0.20),
     "claude-sonnet-5-6": (2.00, 10.00, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.01),
 }
-HIGHEST = (5.00, 25.00, 0.50)  # assumed for any model not listed, so cost is never understated
+HIGHEST = (10.00, 50.00, 1.00)  # assumed for any model not listed, so cost is never understated
 CACHE_WRITE_MULTIPLE = 1.25
 
 

@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pricepilot.analytics.metrics import overview, recommendation_totals, strategy_losses
 from pricepilot.services.scenarios import ScenarioRequest, simulate_scenario
-from pricepilot.services.store import Store, latest_run, load_optimizer_inputs
+from pricepilot.services.store import Store, data_origin, latest_run, load_optimizer_inputs
 from pricepilot.services.training import json_safe
 
 MAX_TEXT = 700
@@ -191,7 +191,7 @@ def product_detail(store: Store, args: ProductLookup) -> dict:
                 "list_price",
                 "unit_cost",
                 "competitor_avg_price",
-                "price_index",
+                "list_price_index",
                 "units_13w",
                 "revenue_13w",
                 "contribution_13w",
@@ -306,7 +306,8 @@ def strategy_simulation(store: Store, _: NoInput) -> dict:
 def run_scenario(store: Store, args: ScenarioInput) -> dict:
     """Four-week projection under shocks, with prices held and with prices re-optimized."""
     request = ScenarioRequest(**args.model_dump())
-    result = simulate_scenario(load_optimizer_inputs(store), request).model_dump()
+    inputs = load_optimizer_inputs(store)
+    result = simulate_scenario(inputs, request, data_origin(store)).model_dump()
     outcomes = ("baseline", "scenario", "reoptimized")
     base, shocked, best = (result[name]["contribution"] for name in outcomes)
     result["contribution_change"] = shocked - base

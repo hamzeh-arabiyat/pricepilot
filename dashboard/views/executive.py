@@ -75,14 +75,13 @@ def _attention() -> None:
     gaps = len(ui.load("cost_passthrough_gaps"))
     st.subheader("Needs attention")
     rows = [
-        (totals["pending"], "price recommendations waiting for a decision", "Pricing Intelligence"),
-        (int(alerts["needs_review"].sum()), "competitor moves to check", "Competitor Intelligence"),
-        (int(health.get("At risk", 0)), "products likely to run out", "Inventory"),
-        (gaps, "products whose cost rose faster than their price", "Margin"),
+        (totals["pending"], "price recommendations wait for a decision", "pricing"),
+        (int(alerts["needs_review"].sum()), "competitor moves to check", "competitors"),
+        (int(health.get("At risk", 0)), "products likely to run out", "demand"),
+        (gaps, "products whose cost rose faster than their price", "pricing"),
     ]
-    for count, text, area in rows:
-        st.markdown(f"**{count:,}** {text} &nbsp;<span class='pp-tag'>{area}</span>",
-                    unsafe_allow_html=True)  # fmt: skip
+    for count, text, page in rows:
+        ui.link(page, f"**{count:,}** {text}")
 
 
 def _trend() -> None:

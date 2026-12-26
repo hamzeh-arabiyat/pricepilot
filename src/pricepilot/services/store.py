@@ -41,7 +41,7 @@ class Store(Protocol):
 
     read_only: bool
 
-    def load(self, name: str) -> pd.DataFrame: ...
+    def load(self, name: str, product_id: int | None = None) -> pd.DataFrame: ...
 
 
 class PostgresStore:
@@ -52,10 +52,15 @@ class PostgresStore:
     def __init__(self, engine: Engine | None = None) -> None:
         self.engine = engine or get_engine()
 
-    def load(self, name: str) -> pd.DataFrame:
+    def load(self, name: str, product_id: int | None = None) -> pd.DataFrame:
+        """Run a dataset query, optionally for one product so that the database can use indexes."""
         if name not in dataset_sql():
             raise DatasetNotFoundError(name)
-        return read_sql(self.engine, dataset_sql()[name])
+        sql = dataset_sql()[name]
+        if product_id is None:
+            return read_sql(self.engine, sql)
+        one = f"SELECT * FROM ({sql.rstrip().rstrip(';')}) AS d WHERE product_id = :product_id"
+        return read_sql(self.engine, one, {"product_id": product_id})
 
 
 class SnapshotStore:
@@ -68,17 +73,24 @@ class SnapshotStore:
         if not (directory / "manifest.json").exists():
             raise FileNotFoundError(f"no snapshot in {directory}; run `pricepilot snapshot`")
 
-    def load(self, name: str) -> pd.DataFrame:
+    def load(self, name: str, product_id: int | None = None) -> pd.DataFrame:
         if name not in dataset_sql():
             raise DatasetNotFoundError(name)
-        frame = pd.read_parquet(self.directory / f"{name}.parquet")
+        only = None if product_id is None else [("product_id", "==", product_id)]
+        frame = pd.read_parquet(self.directory / f"{name}.parquet", filters=only)
         for column in frame.columns.intersection(JSON_COLUMNS):
             frame[column] = frame[column].map(json.loads)
         return frame
 
 
 def export_snapshot(store: Store, directory: Path) -> int:
-    """Write every dataset to ``directory``; returns the total size in bytes."""
+    """Write every dataset to ``directory``; returns the total size in bytes.
+
+    Only the simulated company can be exported, because a snapshot is meant to be published.
+    """
+    origin = data_origin(store)
+    if origin != "synthetic":
+        raise PermissionError("company data must not be exported as a public demo")
     # Keep the folder itself: sync tools such as OneDrive can hold it open for a moment.
     directory.mkdir(parents=True, exist_ok=True)
     for old in (*directory.glob("*.parquet"), *directory.glob("manifest.json")):
@@ -90,7 +102,7 @@ def export_snapshot(store: Store, directory: Path) -> int:
             frame[column] = frame[column].map(json.dumps)
         frame.to_parquet(directory / f"{name}.parquet", index=False, compression="zstd")
         rows[name] = len(frame)
-    manifest = {"data": "synthetic", "products": rows["product_snapshot"], "rows": rows}
+    manifest = {"data": origin, "products": rows["product_snapshot"], "rows": rows}
     (directory / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return sum(path.stat().st_size for path in directory.iterdir())
 
@@ -102,6 +114,11 @@ def get_store() -> Store:
     if settings.store == "snapshot":
         return SnapshotStore(settings.snapshot_dir)
     return PostgresStore()
+
+
+def data_origin(store: Store) -> str:
+    """``synthetic`` for the simulated company, ``business`` for imported data."""
+    return str(store.load("business_settings")["origin"].iloc[0])
 
 
 def latest_run(store: Store, model_type: str) -> dict | None:

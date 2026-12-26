@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, Request, Response
 
-from api.errors import register_error_handlers
+from api.errors import error_response, register_error_handlers
 from api.routers import assistant, catalog, pricing, workflows
 from pricepilot import __version__
 from pricepilot.config import get_settings
@@ -20,12 +20,13 @@ logger = logging.getLogger("pricepilot.api")
 
 DESCRIPTION = """
 Pricing analytics, demand forecasts and price recommendations for a **fictional** automotive and
-motorcycle parts distributor. All data is synthetic.
+motorcycle parts distributor, or for a company's own imported data. `/health` says which.
 
 Reads are open. Endpoints that change data need an `X-API-Key` header and are switched off when
 no key is configured. Approving a recommendation records a decision. It never changes a price in
 any outside system.
 """
+MAX_BODY_BYTES = 1_000_000
 _REQUEST_ID = re.compile(r"[\w.-]{1,64}")
 
 
@@ -45,7 +46,11 @@ def create_app() -> FastAPI:
         request_id = supplied if _REQUEST_ID.fullmatch(supplied) else uuid.uuid4().hex
         request.state.request_id = request_id
         started = time.perf_counter()
-        response = await call_next(request)
+        length = request.headers.get("Content-Length", "0")
+        if length.isdigit() and int(length) > MAX_BODY_BYTES:
+            response = error_response(request, 413, "The request is larger than 1 MB")
+        else:
+            response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
         logger.info(
             "request",

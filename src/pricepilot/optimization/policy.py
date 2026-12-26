@@ -58,7 +58,9 @@ class PricingPolicy(BaseModel):
         description="Pass on supplier increases above this share where the demand evidence "
         "supports no other price; None keeps the old price instead",
     )
-    risk_aversion: float = Field(0.25, ge=0, description="Standard deviations deducted from gain")
+    risk_aversion: float = Field(
+        0.25, ge=0, le=10, description="Standard deviations deducted from gain"
+    )
     profit_tolerance: float = Field(
         0.05, ge=0, le=0.5, description="Profit a non-profit objective may give up"
     )

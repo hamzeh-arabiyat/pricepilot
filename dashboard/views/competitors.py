@@ -12,7 +12,7 @@ from dashboard.theme import BLUE, CONTEXT, DIVERGING
 def _heatmap() -> None:
     index = ui.load("competitor_price_index")
     table = index.pivot(index="category_name", columns="competitor_name")
-    grid, counts = table["price_index"], table["products_compared"]
+    grid, counts = table["net_price_index"], table["products_compared"]
     grid, counts = grid.iloc[::-1], counts.iloc[::-1]
     spread = max(abs(grid.min().min() - 100), abs(grid.max().max() - 100), 5)
     figure = go.Figure(
@@ -50,7 +50,7 @@ def _trend() -> None:
     figure = go.Figure(
         go.Scatter(
             x=rows["week_start"],
-            y=rows["price_index_4w"],
+            y=rows["net_price_index_4w"],
             line={"color": BLUE, "width": 2.4},
             hovertemplate="%{x|%b %d, %Y}: %{y:.1f}<extra></extra>",
         )
@@ -142,10 +142,18 @@ def _coverage() -> None:
 
 def render() -> None:
     """Draw the page."""
-    ui.header(
-        "Competitor Intelligence",
-        "Prices for five fictional competitors, collected weekly with realistic gaps and errors.",
-    )
+    index = ui.load("competitor_price_index")
+    rivals = index["competitor_name"].nunique()
+    note = f"Prices of {rivals} competitors for the products both sides sell."
+    if ui.is_synthetic():
+        note += " All of them are fictional, and the weekly feed has realistic gaps and errors."
+    ui.header("Competitor Intelligence", note)
+    if index.empty:
+        st.info(
+            "No competitor prices have been imported, so prices are set without a competitor "
+            "limit. Add a competitor_prices file on the Company Data page."
+        )
+        return
     _heatmap()
     _moves()
     left, right = st.columns([1.6, 1])

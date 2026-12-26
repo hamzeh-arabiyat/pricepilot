@@ -24,9 +24,14 @@ from reportlab.platypus import (
 
 from pricepilot.ai.offline import WEEKLY_CALLS, weekly_report
 from pricepilot.ai.tools import call_tool
-from pricepilot.analytics.metrics import overview, recommendation_totals, strategy_losses
+from pricepilot.analytics.metrics import (
+    EVIDENCE_NOTE,
+    overview,
+    recommendation_totals,
+    strategy_losses,
+)
 from pricepilot.optimization.explanations import signed_dollars
-from pricepilot.services.store import Store, latest_run
+from pricepilot.services.store import Store, data_origin, latest_run
 
 NAVY = colors.HexColor("#14284b")
 TEAL = colors.HexColor("#177f73")
@@ -43,7 +48,10 @@ HEADING = ParagraphStyle(
     spaceBefore=9, spaceAfter=3,
 )  # fmt: skip
 CELL = ParagraphStyle("cell", parent=BODY, fontSize=8, leading=9.6)
-FOOTER = "All data is synthetic. The company, products and competitors are fictional."
+FOOTERS = {
+    "synthetic": "All data is synthetic. The company, products and competitors are fictional.",
+    "business": "Confidential company data. Projections are model estimates, not results.",
+}
 
 
 def _escape(text: str) -> str:
@@ -63,7 +71,7 @@ def _frame(canvas: Canvas, document: SimpleDocTemplate) -> None:
     canvas.drawRightString(width - 0.6 * inch, height - 0.45 * inch, document.subtitle)
     canvas.setFillColor(SLATE)
     canvas.setFont("Helvetica", 7.5)
-    canvas.drawString(0.6 * inch, 0.36 * inch, FOOTER)
+    canvas.drawString(0.6 * inch, 0.36 * inch, document.footer)
     canvas.drawRightString(width - 0.6 * inch, 0.36 * inch, f"Page {document.page} of 2")
     canvas.restoreState()
 
@@ -231,6 +239,12 @@ def _recommendation_rows(store: Store, count: int = 6) -> list[list[str]]:
 
 def _simulation(store: Store) -> list[Flowable]:
     run = latest_run(store, "simulation")
+    if data_origin(store) == "business":
+        text = (
+            "What each strategy would have earned cannot be known from past sales alone, so no "
+            "gain is claimed here. Compare approved products with similar unchanged ones first."
+        )
+        return [Paragraph(text, BODY)]
     if run is None:
         text = "The strategy simulation has not been run. Use `pricepilot evaluate`."
         return [Paragraph(text, BODY)]
@@ -306,7 +320,8 @@ def _evidence(store: Store) -> str:
         f"{preferred['elasticity']:.2f} (95% interval {preferred['ci_low']:.2f} to "
         f"{preferred['ci_high']:.2f}), estimated from supplier cost changes "
         f"and resampled by supplier. "
-        f"{reliability.get('low', 0)} products have too little evidence and go to manual review."
+        f"{reliability.get('low', 0)} products have too little evidence of their own, so their prices are changed only to pass on "
+        "a supplier increase or after a manual review."
     )
 
 
@@ -329,8 +344,9 @@ def build_executive_report(store: Store) -> bytes:
         topMargin=0.88 * inch,
         bottomMargin=0.6 * inch,
         title="PricePilot Executive Pricing Report",
-        author="PricePilot (synthetic data)",
+        author="PricePilot",
     )
+    document.footer = FOOTERS[data_origin(store)]
     document.subtitle = f"Data through week of {week:%B %d, %Y}"
     story: list[Flowable] = [
         _kpi_strip(store),
@@ -348,7 +364,7 @@ def build_executive_report(store: Store) -> bytes:
         Spacer(1, 5),
         _table(_recommendation_rows(store), [0.33, 0.09, 0.1, 0.09, 0.14, 0.17, 0.08]),
         PageBreak(),
-        Paragraph("How the approach performs (simulated results)", HEADING),
+        Paragraph("How the approach performs in simulation", HEADING),
         *_simulation(store),
         Paragraph("Evidence behind the recommendations", HEADING),
         Paragraph(_evidence(store), BODY),
@@ -362,8 +378,7 @@ def build_executive_report(store: Store) -> bytes:
             "are capped at 10%, prices stay near last year's range unless cost has risen, and "
             "total units stay within 3% of what usual margins would sell. Nothing changes until a "
             "person approves it. The simulator and the models share a similar demand shape, which "
-            "favors the models, so real gains should be expected to be smaller. A controlled "
-            "price test should come before any rollout.",
+            f"favors the models. {EVIDENCE_NOTE}",
             BODY,
         ),
     ]

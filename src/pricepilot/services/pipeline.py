@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 class ForeignDatabaseError(RuntimeError):
-    """The target database holds tables that PricePilot did not create."""
+    """The target database holds data that the demo must not replace."""
 
 
 def reset_database(engine: Engine) -> None:
@@ -42,6 +42,11 @@ def reset_database(engine: Engine) -> None:
     if foreign:
         raise ForeignDatabaseError(
             f"refusing to reset: found tables not created by PricePilot: {sorted(foreign)[:5]}"
+        )
+    if data_origin(engine) == "business":
+        raise ForeignDatabaseError(
+            "refusing to reset: this database holds imported company data. Set "
+            "PRICEPILOT_DATABASE_URL to another database for the demo."
         )
     with engine.begin() as connection:
         connection.exec_driver_sql("DROP SCHEMA public CASCADE")
@@ -101,7 +106,23 @@ def evaluate(engine: Engine, settings: Settings, quick: bool = False) -> pd.Data
     return summary
 
 
+def data_origin(engine: Engine) -> str | None:
+    """``synthetic`` or ``business``, or None when the database holds no products yet."""
+    tables = set(inspect(engine).get_table_names())
+    if "products" not in tables:
+        return None
+    if read_sql(engine, "SELECT NOT EXISTS (SELECT 1 FROM products) AS none")["none"].iloc[0]:
+        return None
+    if "business_settings" not in tables:  # created before company data was supported
+        return "synthetic"
+    return str(read_sql(engine, "SELECT origin FROM business_settings")["origin"].iloc[0])
+
+
 def is_initialized(engine: Engine) -> bool:
-    """Whether the demo data has already been generated in this database."""
-    found = read_sql(engine, "SELECT to_regclass('public.v_product_snapshot') IS NOT NULL AS ok")
+    """Whether every demo step has finished. The strategy evaluation is the last one stored."""
+    if data_origin(engine) is None:
+        return False
+    found = read_sql(
+        engine, "SELECT EXISTS (SELECT 1 FROM model_runs WHERE model_type = 'simulation') AS ok"
+    )
     return bool(found["ok"].iloc[0])

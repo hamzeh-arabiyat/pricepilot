@@ -144,10 +144,10 @@ def _product(r: Results) -> AssistantAnswer:
         f"List price ${product['list_price']:,.2f}, unit cost ${product['unit_cost']:,.2f}.",
         f"Stock on hand: {product['on_hand']:,.0f} units.",
     ]
-    if product["price_index"] is not None:
+    if product["list_price_index"] is not None:
         points.append(
             f"Average competitor price ${product['competitor_avg_price']:,.2f}, "
-            f"price index {product['price_index']:.0f}."
+            f"price index {product['list_price_index']:.0f}."
         )
     if data["elasticity"]:
         e = data["elasticity"][0]

@@ -7,14 +7,14 @@ from datetime import date
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import Connection, Engine, func, text
+from sqlalchemy import Connection, Engine, func, select, text
 from sqlalchemy.dialects.postgresql import insert
 
 from pricepilot.data.ingest import upsert
 from pricepilot.data.validation import validate_competitor_prices
 from pricepilot.database.models import WorkflowRun
 from pricepilot.database.queries import read_sql
-from pricepilot.services.store import PostgresStore
+from pricepilot.services.store import PostgresStore, data_origin
 from pricepilot.simulation.export import next_competitor_feed
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,13 @@ MIN_FEED_COVERAGE = 0.60
 
 
 def refresh_competitor_prices(engine: Engine, seed: int) -> dict[str, object]:
-    """Load the next synthetic competitor feed. Re-running the same week changes nothing."""
+    """Load the next synthetic competitor feed. Re-running the same week changes nothing.
+
+    Invented prices are never added to a company's own data. Its competitor prices arrive with
+    the import, so there this step does nothing.
+    """
+    if data_origin(PostgresStore(engine)) != "synthetic":
+        return {"observed_date": None, "rows_loaded": 0, "rows_rejected": 0, "skipped": True}
     history = read_sql(
         engine,
         """
@@ -39,6 +45,7 @@ def refresh_competitor_prices(engine: Engine, seed: int) -> dict[str, object]:
     result = validate_competitor_prices(
         next_competitor_feed(history, as_of, seed),
         reference=history.groupby("product_id")["price"].median(),
+        known_products=set(read_sql(engine, "SELECT product_id FROM products")["product_id"]),
     )
     with engine.begin() as connection:
         loaded = upsert(connection, "competitor_prices", result.clean)
@@ -52,6 +59,7 @@ def refresh_competitor_prices(engine: Engine, seed: int) -> dict[str, object]:
         "observed_date": str(as_of.date()),
         "rows_loaded": loaded,
         "rows_rejected": len(result.issues),
+        "skipped": False,
     }
 
 
@@ -66,7 +74,7 @@ def check_data_quality(engine: Engine) -> dict[str, object]:
         )
         SELECT
             (SELECT COUNT(*) FROM competitor_prices, feed WHERE observed_date = latest)::float
-                / (SELECT pairs FROM expected) AS feed_coverage,
+                / NULLIF((SELECT pairs FROM expected), 0) AS feed_coverage,
             (SELECT latest FROM feed) - (SELECT last_week FROM v_business_date) AS feed_lead_days,
             (SELECT COUNT(*) FROM products p LEFT JOIN v_product_snapshot s USING (product_id)
              WHERE s.product_id IS NULL) AS products_without_price,
@@ -74,17 +82,21 @@ def check_data_quality(engine: Engine) -> dict[str, object]:
                 AS priced_below_cost
         """,
     ).iloc[0]
-    results = [
-        {
-            "check": "competitor_feed_coverage",
-            "value": float(checks["feed_coverage"]),
-            "passed": bool(checks["feed_coverage"] >= MIN_FEED_COVERAGE),
-        },
-        {
-            "check": "competitor_feed_fresh",
-            "value": float(checks["feed_lead_days"]),
-            "passed": bool(checks["feed_lead_days"] >= 0),
-        },
+    results = []
+    if not pd.isna(checks["feed_coverage"]):  # a company may track no competitors at all
+        results += [
+            {
+                "check": "competitor_feed_coverage",
+                "value": float(checks["feed_coverage"]),
+                "passed": bool(checks["feed_coverage"] >= MIN_FEED_COVERAGE),
+            },
+            {
+                "check": "competitor_feed_fresh",
+                "value": float(checks["feed_lead_days"]),
+                "passed": bool(checks["feed_lead_days"] >= 0),
+            },
+        ]
+    results += [
         {
             "check": "every_product_priced",
             "value": float(checks["products_without_price"]),
@@ -176,9 +188,14 @@ def log_workflow_run(
         details=details,
         finished_at=finished,
     )
+    # Messages can arrive out of order: a late "running" must not reopen a finished run.
+    late = (statement.excluded.status == "running") & (WorkflowRun.status != "running")
     statement = statement.on_conflict_do_update(
         index_elements=["execution_key"],
         set_={"status": status, "details": details, "finished_at": finished},
+        where=~late,
     ).returning(WorkflowRun.workflow_run_id)
+    existing = select(WorkflowRun.workflow_run_id).where(WorkflowRun.execution_key == execution_key)
     with engine.begin() as connection:
-        return connection.execute(statement).scalar_one()
+        updated = connection.execute(statement).scalar_one_or_none()
+        return updated or connection.execute(existing).scalar_one()

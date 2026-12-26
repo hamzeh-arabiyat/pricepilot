@@ -117,8 +117,15 @@ def upgrade() -> None:
         sa.Column("failure_conditions", sa.Text(), server_default="", nullable=False),
         sa.Column("approved_price", sa.Numeric(12, 2), nullable=True),
         sa.Column("effective_date", sa.Date(), nullable=True),
+        sa.Column(
+            "activated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
     ):
         op.add_column("pricing_recommendations", column)
+    op.execute("UPDATE pricing_recommendations SET activated_at = created_at")
     op.create_check_constraint(
         op.f("ck_pricing_recommendations_labels"),
         "pricing_recommendations",
@@ -147,7 +154,7 @@ def downgrade() -> None:
             op.f(f"ck_pricing_recommendations_{name}"), "pricing_recommendations", type_="check"
         )
     for column in (
-        "effective_date", "approved_price", "failure_conditions", "breakeven_elasticity",
+        "activated_at", "effective_date", "approved_price", "failure_conditions", "breakeven_elasticity",
         "current_profit", "current_revenue", "basis",
     ):  # fmt: skip
         op.drop_column("pricing_recommendations", column)

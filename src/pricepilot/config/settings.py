@@ -64,6 +64,11 @@ class Settings(BaseSettings):
         return self.data_dir / "ground_truth"
 
     @property
+    def imports_dir(self) -> Path:
+        """Accepted rows of each company data import. Never committed."""
+        return self.data_dir / "imports"
+
+    @property
     def models_dir(self) -> Path:
         return self.artifacts_dir / "models"
 

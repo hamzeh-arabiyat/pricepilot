@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from collections.abc import Sequence
 from datetime import date
+from decimal import Decimal
 
 import pandas as pd
-from sqlalchemy import Connection, Engine, insert, select, text, update
+from sqlalchemy import Connection, Engine, Row, func, insert, select, text, update
 
 from pricepilot.data.ingest import upsert
 from pricepilot.database.models import PricingRecommendation, RecommendationHistory
@@ -21,7 +23,8 @@ logger = logging.getLogger(__name__)
 _STORED = [
     c.name
     for c in PricingRecommendation.__table__.columns
-    if c.name not in {"recommendation_id", "created_at", "approved_price", "effective_date"}
+    if c.name
+    not in {"recommendation_id", "created_at", "activated_at", "approved_price", "effective_date"}
 ]
 
 
@@ -123,6 +126,9 @@ def _batch_exists(connection: Connection, key: str) -> bool:
 def _make_current(connection: Connection, key: str, actor: str) -> None:
     """Open the undecided items of one batch and close those of all others."""
     table = PricingRecommendation
+    connection.execute(
+        update(table).where(table.batch_key == key).values(activated_at=func.clock_timestamp())
+    )
     moves = (
         ("pending", "superseded", table.batch_key != key, f"Replaced by {key}"),
         ("superseded", "pending", table.batch_key == key, "Same inputs and policy again"),
@@ -168,32 +174,103 @@ def _summary(engine: Engine, key: str, created: bool) -> dict[str, object]:
 
 
 def decide(
-    engine: Engine, recommendation_id: int, approve: bool, actor: str, note: str | None = None
+    engine: Engine,
+    recommendation_id: int,
+    approve: bool,
+    actor: str,
+    note: str | None = None,
+    approved_price: float | None = None,
+    effective_date: date | None = None,
 ) -> dict[str, object]:
-    """Record a human decision and append it to the audit trail.
+    """Record one human decision and append it to the audit trail.
 
-    Approving an item that was escalated for manual review requires a written reason.
+    Args:
+        approved_price: The reviewer's price if it differs from the recommended one.
+        effective_date: First day of the new price. Default: the date the batch is for.
+
+    Approving an item that was escalated for manual review requires a written reason, and no
+    price below the cost of serving the customer can be approved.
     """
-    target = "approved" if approve else "rejected"
     with engine.begin() as connection:
-        row = connection.execute(
-            select(PricingRecommendation.status, PricingRecommendation.action)
-            .where(PricingRecommendation.recommendation_id == recommendation_id)
-            .with_for_update()
-        ).one_or_none()
-        if row is None:
-            raise RecommendationNotFoundError(f"recommendation {recommendation_id} not found")
+        rows = _undecided(connection, [recommendation_id])
+        return _record(connection, rows[0], approve, actor, note, approved_price, effective_date)
+
+
+def decide_many(
+    engine: Engine,
+    recommendation_ids: Sequence[int],
+    approve: bool,
+    actor: str,
+    note: str | None = None,
+    effective_date: date | None = None,
+) -> list[dict[str, object]]:
+    """Record the same decision for several items, or for none of them if one is not allowed."""
+    with engine.begin() as connection:
+        rows = _undecided(connection, sorted(set(recommendation_ids)))
+        if approve and any(row.action == "manual_review" for row in rows):
+            raise InvalidTransitionError("manual-review items must be approved one at a time")
+        return [
+            _record(connection, row, approve, actor, note, None, effective_date) for row in rows
+        ]
+
+
+def _undecided(connection: Connection, ids: list[int]) -> Sequence[Row]:
+    """Lock the rows, so two reviewers cannot decide the same item."""
+    table = PricingRecommendation.__table__
+    query = select(table).where(table.c.recommendation_id.in_(ids)).order_by(table.c[0])
+    rows = connection.execute(query.with_for_update()).all()
+    missing = set(ids) - {row.recommendation_id for row in rows}
+    if missing:
+        raise RecommendationNotFoundError(f"recommendation {min(missing)} not found")
+    for row in rows:
         if row.status != "pending":
-            raise InvalidTransitionError(f"recommendation is already {row.status}")
-        if approve and row.action == "manual_review" and not (note or "").strip():
+            raise InvalidTransitionError(
+                f"recommendation {row.recommendation_id} is already {row.status}"
+            )
+    return rows
+
+
+def _record(
+    connection: Connection,
+    row: Row,
+    approve: bool,
+    actor: str,
+    note: str | None,
+    approved_price: float | None,
+    effective_date: date | None,
+) -> dict[str, object]:
+    target = "approved" if approve else "rejected"
+    values: dict[str, object] = {"status": target}
+    if approve:
+        price = Decimal(str(approved_price or row.recommended_price)).quantize(Decimal("0.01"))
+        start = effective_date or row.as_of_date
+        if row.action == "manual_review" and not (note or "").strip():
             raise InvalidTransitionError("approving a manual-review item requires a note")
-        connection.execute(
-            update(PricingRecommendation)
-            .where(PricingRecommendation.recommendation_id == recommendation_id)
-            .values(status=target)
-        )
-        connection.execute(
-            insert(RecommendationHistory),
-            [_event(recommendation_id, "pending", target, actor, note)],
-        )
-    return {"recommendation_id": recommendation_id, "status": target, "actor": actor, "note": note}
+        lowest = float(row.unit_cost + row.variable_cost) / row.price_realization
+        if float(price) < lowest:
+            raise InvalidTransitionError(
+                f"${price} does not cover product cost and handling, which need ${lowest:.2f}"
+            )
+        if start < row.as_of_date:
+            raise InvalidTransitionError(f"the price cannot start before {row.as_of_date}")
+        values |= {"approved_price": price, "effective_date": start}
+    connection.execute(
+        update(PricingRecommendation)
+        .where(PricingRecommendation.recommendation_id == row.recommendation_id)
+        .values(**values)
+    )
+    if approve and values["approved_price"] != row.recommended_price:
+        own_price = f"Price set to ${values['approved_price']} by the reviewer."
+        note = f"{note} {own_price}" if note else own_price
+    connection.execute(
+        insert(RecommendationHistory),
+        [_event(row.recommendation_id, "pending", target, actor, note)],
+    )
+    return {
+        "recommendation_id": row.recommendation_id,
+        "status": target,
+        "actor": actor,
+        "note": note,
+        "approved_price": float(values["approved_price"]) if approve else None,
+        "effective_date": values.get("effective_date"),
+    }

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 import pandas as pd
@@ -38,7 +39,9 @@ def _reject(
 
 
 def validate_competitor_prices(
-    feed: pd.DataFrame, reference: pd.Series | None = None
+    feed: pd.DataFrame,
+    reference: pd.Series | None = None,
+    known_products: Collection[int] | None = None,
 ) -> ValidationResult:
     """Validate a competitor feed.
 
@@ -46,14 +49,23 @@ def validate_competitor_prices(
         feed: competitor_id, product_id, observed_date, price.
         reference: Typical market price by product_id. Defaults to the feed's own median, which
             suits a long history but not a single week.
+        known_products: Reject quotes for any other product_id.
     """
     keys = ["competitor_id", "product_id", "observed_date"]
     table = "competitor_prices"
+    received = feed
+    feed = feed.assign(price=pd.to_numeric(feed["price"], errors="coerce"))
     if reference is None:
         reference = feed.loc[feed["price"] > 0].groupby("product_id")["price"].median()
     collected = []
-    clean, issues = _reject(feed, feed["price"].isna(), table, "missing_price", keys, "price")
+    unknown = pd.Series(False, index=feed.index)
+    if known_products is not None:
+        unknown = ~feed["product_id"].isin(known_products)
+    clean, issues = _reject(feed, unknown, table, "unknown_product", keys, "price")
     collected.append(issues)
+    unreadable = clean["price"].isna()
+    clean, issues = _reject(clean, unreadable, table, "missing_price", keys, "price")
+    collected.append(issues.assign(observed_value=received.loc[issues.index, "price"].astype(str)))
     clean, issues = _reject(clean, clean["price"] <= 0, table, "non_positive_price", keys, "price")
     collected.append(issues)
     clean, issues = _reject(

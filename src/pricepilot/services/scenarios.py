@@ -9,8 +9,12 @@ from pydantic import BaseModel, ConfigDict, Field
 from pricepilot.optimization import PricingPolicy, optimize_prices
 from pricepilot.optimization.demand_response import draw_parameters, expected_units
 from pricepilot.optimization.economics import unit_contribution
+from pricepilot.optimization.portfolio import InfeasiblePortfolioError
 
-LABEL = "Modeled projection on synthetic data"
+LABELS = {
+    "synthetic": "Modeled projection on synthetic data",
+    "business": "Modeled projection on company data",
+}
 
 
 class ScenarioRequest(BaseModel):
@@ -40,15 +44,17 @@ class ScenarioTotals(BaseModel):
 class ScenarioResult(BaseModel):
     """Baseline, the shock with prices as entered, and the shock with re-optimized prices.
 
-    Re-optimization applies every product-level limit but not the portfolio volume floor, so
-    compare ``units`` as well as ``contribution``.
+    Re-optimization follows the same policy as the live recommendations, including the floor on
+    total volume. ``floor_met`` is false when no prices can meet that floor under the shock. The
+    result then keeps every product-level limit only.
     """
 
-    label: str = LABEL
+    label: str
     products: int
     baseline: ScenarioTotals
     scenario: ScenarioTotals
     reoptimized: ScenarioTotals
+    floor_met: bool = True
 
 
 def _outcome(inputs: pd.DataFrame, price: np.ndarray) -> pd.DataFrame:
@@ -99,22 +105,30 @@ def select_products(inputs: pd.DataFrame, request: ScenarioRequest) -> pd.DataFr
     return inputs.reset_index(drop=True)
 
 
-def simulate_scenario(inputs: pd.DataFrame, request: ScenarioRequest) -> ScenarioResult:
+def simulate_scenario(
+    inputs: pd.DataFrame, request: ScenarioRequest, origin: str = "synthetic"
+) -> ScenarioResult:
     """Project revenue, contribution and volume under shocks, with and without re-pricing."""
     selected = select_products(inputs, request)
     shocked = apply_shocks(selected, request)
     entered = selected["current_price"].to_numpy(dtype=float) * (1 + request.price_change)
-    policy = PricingPolicy(
-        min_contribution_margin=request.min_contribution_margin, min_portfolio_volume=None
-    )
-    best = optimize_prices(shocked, policy, n_draws=60, n_candidates=21)
+    policy = PricingPolicy(min_contribution_margin=request.min_contribution_margin)
+    floor_met = True
+    try:
+        best = optimize_prices(shocked, policy, n_draws=60, n_candidates=21)
+    except InfeasiblePortfolioError:
+        floor_met = False
+        without = policy.model_copy(update={"min_portfolio_volume": None})
+        best = optimize_prices(shocked, without, n_draws=60, n_candidates=21)
     actionable = best["action"].isin(["increase", "decrease"])
     optimized = np.where(actionable, best["recommended_price"], best["current_price"])
     return ScenarioResult(
+        label=LABELS[origin],
         products=len(selected),
         baseline=_totals(_outcome(selected, selected["current_price"].to_numpy(dtype=float))),
         scenario=_totals(_outcome(shocked, entered)),
         reoptimized=_totals(_outcome(shocked, optimized)),
+        floor_met=floor_met,
     )
 
 

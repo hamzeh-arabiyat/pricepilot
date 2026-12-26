@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Body, HTTPException, Path, Query
+from fastapi import APIRouter, Body, HTTPException, Path, Query, Response
 
 from api.dependencies import EngineDep, PageDep, StoreDep
 from api.routers.catalog import CategoryQuery, by_category
 from api.schemas import (
     Action,
+    Approval,
     BatchSummary,
+    BulkDecision,
+    DatabaseId,
     Decision,
     DecisionResult,
     Forecast,
@@ -19,13 +22,14 @@ from api.schemas import (
     Status,
 )
 from pricepilot.optimization import PricingPolicy
-from pricepilot.services.recommendations import decide, generate_recommendations
+from pricepilot.reporting.workbook import approved_price_list
+from pricepilot.services.recommendations import decide, decide_many, generate_recommendations
 from pricepilot.services.scenarios import ScenarioRequest, ScenarioResult, simulate_scenario
-from pricepilot.services.store import load_optimizer_inputs
+from pricepilot.services.store import data_origin, load_optimizer_inputs
 
 router = APIRouter()
 
-RecommendationId = Annotated[int, Path(ge=1)]
+RecommendationId = Annotated[DatabaseId, Path()]
 
 
 @router.get("/forecasts", tags=["pricing"])
@@ -81,10 +85,18 @@ def generate(
     responses={401: {}, 403: {}, 404: {}, 409: {}},
 )
 def approve(
-    engine: EngineDep, recommendation_id: RecommendationId, body: Decision
+    engine: EngineDep, recommendation_id: RecommendationId, body: Approval
 ) -> DecisionResult:
     """Record an approval. Nothing is sent to any pricing or commerce system."""
-    result = decide(engine, recommendation_id, True, body.actor, body.note)
+    result = decide(
+        engine,
+        recommendation_id,
+        True,
+        body.actor,
+        body.note,
+        body.approved_price,
+        body.effective_date,
+    )
     return DecisionResult.model_validate(result)
 
 
@@ -101,11 +113,37 @@ def reject(
     return DecisionResult.model_validate(result)
 
 
+@router.post(
+    "/recommendations/decisions",
+    tags=["pricing"],
+    responses={401: {}, 403: {}, 404: {}, 409: {}},
+)
+def decide_together(engine: EngineDep, body: BulkDecision) -> list[DecisionResult]:
+    """Record one decision for several items. If one is not allowed, none is recorded."""
+    results = decide_many(
+        engine,
+        body.recommendation_ids,
+        body.approve,
+        body.actor,
+        body.note,
+        body.effective_date,
+    )
+    return [DecisionResult.model_validate(result) for result in results]
+
+
+@router.get("/recommendations/approved", tags=["pricing"])
+def approved_prices(store: StoreDep) -> Response:
+    """Approved prices as a CSV file, ready to load into another system by hand."""
+    content = approved_price_list(store).to_csv(index=False)
+    headers = {"Content-Disposition": 'attachment; filename="approved_prices.csv"'}
+    return Response(content, media_type="text/csv", headers=headers)
+
+
 @router.post("/scenarios/simulate", tags=["pricing"], responses={404: {}, 409: {}})
 def simulate(store: StoreDep, request: ScenarioRequest) -> ScenarioResult:
     """Project four weeks under shocks. Changes nothing, so no key is needed."""
     try:
-        return simulate_scenario(load_optimizer_inputs(store), request)
+        return simulate_scenario(load_optimizer_inputs(store), request, data_origin(store))
     except LookupError as exc:
         raise HTTPException(404, "No products match the scenario filters") from exc
     except RuntimeError as exc:

@@ -5,6 +5,7 @@ from __future__ import annotations
 import streamlit as st
 
 from dashboard import components as ui
+from dashboard.components import plain as _plain
 from pricepilot.ai.assistant import MAX_QUESTION, Assistant, get_assistant
 from pricepilot.ai.schemas import Envelope
 
@@ -16,13 +17,6 @@ EXAMPLES = [
     "What if supplier costs rise 15%?",
     "Compare the pricing strategies",
 ]
-
-
-def _plain(text: str) -> str:
-    """Escape Markdown that model or product text could use for links, images or maths."""
-    for character in "\\`*_{}[]()#$!|<>":
-        text = text.replace(character, f"\\{character}")
-    return text
 
 
 def _bullets(title: str, items: list[str]) -> None:
@@ -92,9 +86,10 @@ def _report(assistant: Assistant) -> None:
     _bullets("Risks", report.risks)
     _bullets("Decisions needed", report.decisions_needed)
     _provenance(envelope)
+    synthetic = " All data is synthetic." if ui.is_synthetic() else ""
     st.download_button(
         "Download report",
-        f"{report.text()}\n\n{envelope.label}. All data is synthetic.\n",
+        f"{report.text()}\n\n{envelope.label}.{synthetic}\n",
         file_name="pricepilot_weekly_report.txt",
         icon=":material/download:",
     )

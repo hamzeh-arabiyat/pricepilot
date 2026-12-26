@@ -368,6 +368,11 @@ class PricingRecommendation(Base):
     )
     effective_date: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    activated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        comment="When the batch last became the current one",
+    )
     __table_args__ = (
         UniqueConstraint("batch_key", "product_id"),
         CheckConstraint(

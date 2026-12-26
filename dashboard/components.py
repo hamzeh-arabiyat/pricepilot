@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import secrets
 from collections.abc import Callable
 
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
+from sqlalchemy.exc import SQLAlchemyError
 
 from dashboard.theme import CONTEXT, NAVY, NEGATIVE, POSITIVE
 from pricepilot.analytics.metrics import METRIC_DEFINITIONS
+from pricepilot.config import get_settings
+from pricepilot.onboarding.checks import safe_text
 from pricepilot.optimization.explanations import signed_dollars
 from pricepilot.services.store import get_store
 
@@ -34,6 +38,46 @@ def latest_metrics(model_type: str) -> dict | None:
     runs = load("model_runs")
     runs = runs[runs["model_type"] == model_type]
     return None if runs.empty else runs.iloc[0]["metrics"]
+
+
+def is_synthetic() -> bool:
+    """Whether the database holds the simulated company."""
+    try:
+        return load("business_settings")["origin"].iloc[0] == "synthetic" and len(
+            load("product_snapshot")
+        )
+    except SQLAlchemyError:  # a new, empty database
+        return False
+
+
+def plain(text: str) -> str:
+    """Escape Markdown that file, model or product text could use for links, images or maths."""
+    for character in "\\`*_{}[]()#$!|<>":
+        text = text.replace(character, f"\\{character}")
+    return text
+
+
+def may_write(actor: str, key: str) -> bool:
+    """Check the name and access key of someone who wants to change data, and explain a refusal."""
+    expected = get_settings().api_key
+    if expected is None:
+        st.error("Set PRICEPILOT_API_KEY to switch on changes.")
+    elif not secrets.compare_digest(key.encode(), expected.get_secret_value().encode()):
+        st.error("The access key is not correct.")
+    elif len(actor.strip()) < 2:
+        st.error("Enter your name. It is kept in the audit trail.")
+    else:
+        return True
+    return False
+
+
+def link(page: str, label: str) -> None:
+    """Link to another page of the dashboard, or plain text when a page is shown on its own."""
+    pages = st.session_state.get("pages", {})
+    if page in pages:
+        st.page_link(pages[page], label=label, icon=":material/arrow_forward:")
+    else:
+        st.markdown(label)
 
 
 def compact(value: float) -> str:
@@ -77,10 +121,13 @@ def show(figure: go.Figure, key: str, alt: str, height: int = 320) -> None:
 
 
 def download(frame: pd.DataFrame, name: str, label: str = "Download CSV") -> None:
-    """CSV export of exactly the rows on screen."""
+    """CSV export of exactly the rows on screen. Text can never run as a spreadsheet formula."""
+    words = frame.select_dtypes(["object", "string"]).columns
     st.download_button(
         label,
-        frame.to_csv(index=False).encode("utf-8"),
+        frame.assign(**{c: frame[c].map(safe_text) for c in words})
+        .to_csv(index=False)
+        .encode("utf-8"),
         file_name=f"pricepilot_{name}.csv",
         mime="text/csv",
         key=f"csv_{name}",
@@ -187,10 +234,14 @@ __all__ = [
     "growth",
     "header",
     "intervals",
+    "is_synthetic",
     "kpi",
     "latest_metrics",
+    "link",
     "load",
+    "may_write",
     "multiselect_filter",
+    "plain",
     "points",
     "show",
     "signed_dollars",

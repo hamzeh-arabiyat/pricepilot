@@ -10,7 +10,7 @@ from dashboard import components as ui
 from dashboard.theme import BLUE, CONTEXT, NAVY, TEAL
 from pricepilot.analytics.metrics import strategy_losses
 from pricepilot.services.scenarios import ScenarioRequest, simulate_scenario
-from pricepilot.services.store import get_store, load_optimizer_inputs
+from pricepilot.services.store import data_origin, get_store, load_optimizer_inputs
 
 PRESETS = {
     "Custom": {},
@@ -29,7 +29,9 @@ SLIDERS = {
 }
 STRATEGY_ORDER = [
     "PricePilot",
+    "One elasticity for all",
     "Cost-plus",
+    "Cost-plus and 5% higher",
     "Fixed margin",
     "Rule-based",
     "Competitor matching",
@@ -68,7 +70,7 @@ def _controls() -> ScenarioRequest:
 
 def _whatif() -> None:
     st.subheader("What if")
-    result = simulate_scenario(_inputs(), _controls())
+    result = simulate_scenario(_inputs(), _controls(), data_origin(get_store()))
     base, shocked, best = result.baseline, result.scenario, result.reoptimized
     columns = st.columns(4)
     for column, label, name in (
@@ -105,11 +107,15 @@ def _whatif() -> None:
     figure.update_xaxes(showgrid=False)
     figure.update_yaxes(tickformat="$~s", title="Contribution, 4 weeks")
     ui.show(figure, "whatif", "Contribution today, under the scenario, and re-optimized", 300)
+    if not result.floor_met:
+        st.warning(
+            "No prices can keep total volume above the limit under these conditions. The "
+            "re-optimized bar therefore ignores that limit."
+        )
     st.caption(
-        "Re-optimizing applies every product limit but not the volume floor, so units can "
-        "fall more than the live recommendations allow. "
-        f"{result.label}. {result.products:,} products over four weeks. Holds elasticities fixed "
-        "and assumes competitors do not respond."
+        f"{result.label}. {result.products:,} products over four weeks. Re-optimizing follows the "
+        "same limits as the live recommendations. Holds elasticities fixed and assumes "
+        "competitors do not respond."
     )
 
 
@@ -126,13 +132,13 @@ def _strategies() -> None:
     scenario = st.selectbox("Market condition or stress test", names)
     rows = summary[summary["scenario"] == scenario].set_index("strategy").loc[STRATEGY_ORDER]
     rows = rows.reset_index()
-    colors = [TEAL, *[BLUE] * 4, CONTEXT]
+    colors = [TEAL, *[BLUE] * (len(STRATEGY_ORDER) - 2), CONTEXT]
     figure = ui.intervals(
         rows, "contribution_change_pct", "ci_low", "ci_high", "strategy", colors, "+.1%"
     )
     figure.add_vline(x=0, line={"color": NAVY, "width": 1.2})
     figure.update_xaxes(tickformat="+.0%", title="Contribution against existing pricing")
-    ui.show(figure, "strategies", "Contribution change by pricing strategy with intervals", 300)
+    ui.show(figure, "strategies", "Contribution change by pricing strategy with intervals", 340)
     columns = [
         "strategy", "contribution_change_pct", "revenue_change_pct", "units_change_pct",
         "gross_margin_pct", "stockout_rate", "price_changes", "worst_seed",
@@ -200,4 +206,5 @@ def render() -> None:
         "simulation.",
     )
     _whatif()
-    _strategies()
+    if ui.is_synthetic():  # strategies can only be compared where the true demand is known
+        _strategies()
