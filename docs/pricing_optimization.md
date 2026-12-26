@@ -16,7 +16,7 @@ units sold   = min( forecast x (price / current price) ^ elasticity,  available 
 ## Steps
 
 1. **Bounds.** All limits on a product are combined into one permitted price range, and the engine remembers which limit sets each end.
-2. **Candidates.** About 40 prices inside the range are rounded to .99 endings (.49 is also allowed under $20).
+2. **Candidates.** About 40 prices across the range, rounded to .99 endings (.49 is also allowed under $20). A price keeps its exact value when rounding would break a limit.
 3. **Uncertainty.** The engine draws 200 versions of the elasticity and the demand level, and computes contribution for each candidate in each version.
 4. **Risk adjustment.** The score is the average gain minus a quarter of its standard deviation. An uncertain gain counts for less than a sure one.
 5. **Evidence test.** A change must move price by at least 1%, gain at least 0.5%, and have at least a 70% chance of increasing contribution. Otherwise the price stays.
@@ -52,12 +52,12 @@ Items in manual review are assumed to keep today's price when portfolio totals a
 
 ## A worked example
 
-ENG-0022, a spark plug set, sells for $341.99. Competitors average $362.49 and the estimated elasticity is -2.00.
+BAT-0032, a deep cycle battery, sells for $94.99. Competitors average $95.27 and the estimated elasticity is -2.05.
 
-- With constant elasticity *e*, the profit-maximizing margin is `1 / |e|`, so -2.00 implies 50% of the net price. The product earns 32%, so the engine looks upwards.
-- The increase limit caps the price at $376.19, and the highest price point below it is $375.99.
-- A 9.9% increase should cut units by 17.3%. The higher margin on the remaining units is worth more than the lost ones: +$1,023 over four weeks, with a 90% range of +$313 to +$1,967.
-- The recommendation is an increase to $375.99, limited by the maximum increase.
+- With constant elasticity *e*, the profit-maximizing margin is `1 / |e|`, so -2.05 implies 49% of the net price. The product earns 21%, so the engine looks upwards.
+- The increase limit caps the price at $104.49, and the highest .99 price below it is $103.99.
+- A 9.5% increase should cut units by 17.0%. The higher margin on the remaining units is worth more than the lost ones: +$234 over four weeks, with a 90% range of +$148 to +$344.
+- The recommendation is an increase to $103.99, limited by the maximum increase.
 
 ## Why most changes are increases
 

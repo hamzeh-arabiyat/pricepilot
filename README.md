@@ -39,6 +39,11 @@ In five more markets with different products, costs and elasticities, PricePilot
 
 You need [uv](https://docs.astral.sh/uv/). No Docker, database, API key or account is required.
 
+```bash
+git clone https://github.com/hamzeh-arabiyat/pricepilot.git
+cd pricepilot
+```
+
 **Windows (PowerShell)**
 
 ```powershell
