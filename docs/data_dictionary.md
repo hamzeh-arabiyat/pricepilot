@@ -1,6 +1,6 @@
 # Data dictionary
 
-All data is synthetic. Money is in US dollars, weeks start on Monday, and percentages are stored as fractions (0.05 = 5%).
+In the demo all data is synthetic. Money is in US dollars or the currency of the imported data, weeks start on Monday, and percentages are stored as fractions (0.05 = 5%).
 
 ## Metric formulas
 
@@ -9,7 +9,10 @@ All data is synthetic. Money is in US dollars, weeks start on Monday, and percen
 | Revenue | Sum of quantity x net unit price |
 | Gross profit | Revenue - landed product cost |
 | Gross margin | Gross profit / revenue |
-| Contribution | Gross profit - variable cost (freight, picking and packing) |
+| Contribution | Gross profit - variable cost (freight, picking and packing) - payment fees - cost of returns |
+| Payment fees | Revenue x payment fee rate |
+| Cost of returns | Return rate x (revenue - landed cost + variable cost). Goods go back to stock, and handling is paid a second time |
+| Return rate | Units returned / units sold, by product. Under 50 units sold, the category rate |
 | Contribution margin | Contribution / revenue |
 | Average selling price | Revenue / units |
 | Average order value | Revenue / orders |
@@ -34,6 +37,7 @@ ABC classes: A products make up the first 80% of revenue, B the next 15% and C t
 | --- | --- |
 | `mv_product_week` | Units, revenue, cost and stock per product, region and week. Weeks without sales are included as zeros. Refreshed after loading |
 | `v_business_date` | The reporting date: the last full week of data, not today's date |
+| `v_return_rate` | Share of units returned per product |
 | `v_competitor_latest` | Latest quote per competitor and product, ignoring quotes older than four weeks |
 | `v_competitor_week` | Weekly competitor average and price index |
 | `v_product_snapshot` | Current state of each product, used as optimizer input |
@@ -86,6 +90,7 @@ One row per product.
 | `brand_tier` | varchar(10) |  | Premium, Standard or Value |
 | `variable_cost` | numeric(12, 2) |  | Freight, picking and packing per unit, on top of landed cost |
 | `launch_date` | date |  | First week on sale |
+| `price_floor` | numeric(12, 2) |  | Lowest allowed list price, such as a minimum advertised price. May be empty |
 
 ### `customers`
 
@@ -156,6 +161,16 @@ Weekly competitor quotes. Some are missing on purpose.
 | `product_id` | integer | PK, to `products` |  |
 | `observed_date` | date | PK |  |
 | `price` | numeric(12, 2) |  | Observed selling price |
+
+### `returns`
+
+Units sent back by customers.
+
+| Column | Type | Key | Notes |
+| --- | --- | --- | --- |
+| `product_id` | integer | PK |  |
+| `week_start` | date | PK |  |
+| `quantity` | integer |  | Units returned |
 
 ### `inventory_snapshots`
 
@@ -307,6 +322,14 @@ Recommendations and their status.
 | `binding_constraints` | jsonb |  | Limits that stopped the price moving further |
 | `status` | varchar(12) |  | pending, approved, rejected, superseded or no_action |
 | `created_at` | datetime |  |  |
+| `basis` | varchar(20) |  | optimized, or pass_through for a cost increase passed on |
+| `current_revenue` | double |  | Expected over the horizon at the current price |
+| `current_profit` | double |  | Expected contribution over the horizon at the current price |
+| `breakeven_elasticity` | double |  | The change loses money if customers are more price sensitive than this. May be empty |
+| `failure_conditions` | text |  | When the advice would be wrong |
+| `approved_price` | numeric(12, 2) |  | Price decided by the approver, which may differ from the recommended one. May be empty |
+| `effective_date` | date |  | First day of the approved price. May be empty |
+| `activated_at` | datetime |  | When this batch became the current one |
 
 ### `recommendation_history`
 
@@ -338,6 +361,34 @@ Notable competitor price moves.
 | `estimated_weekly_revenue_impact` | double |  | Estimated change in our weekly revenue |
 | `severity` | varchar(10) |  |  |
 | `needs_review` | boolean |  | True when a person should look |
+| `created_at` | datetime |  |  |
+
+### `business_settings`
+
+One row that describes whose data the database holds.
+
+| Column | Type | Key | Notes |
+| --- | --- | --- | --- |
+| `settings_id` | integer | PK | Always 1 |
+| `company_name` | varchar(80) |  |  |
+| `origin` | varchar(10) |  | synthetic or business |
+| `currency` | varchar(3) |  | Three-letter code |
+| `payment_fee_rate` | numeric(6, 4) |  | Share of revenue paid for card and payment fees |
+| `default_return_rate` | numeric(6, 4) |  | Used when a product has no return history |
+
+### `data_imports`
+
+Every import of company data. Restoring one makes it active again.
+
+| Column | Type | Key | Notes |
+| --- | --- | --- | --- |
+| `import_id` | integer | PK |  |
+| `source_name` | varchar(120) |  | File names or database |
+| `actor` | varchar(80) |  | Who imported it |
+| `status` | varchar(12) |  | active, superseded or rolled_back |
+| `quality_score` | integer |  | 0 to 100 |
+| `report` | jsonb |  | Problems, readiness and row counts |
+| `directory` | text |  | Folder with the accepted rows |
 | `created_at` | datetime |  |  |
 
 ### `workflow_runs`

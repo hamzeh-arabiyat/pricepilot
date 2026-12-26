@@ -161,7 +161,7 @@ def _query(settings: Settings, args: argparse.Namespace) -> object:
 
     queries = business_queries()
     if args.name is None:
-        return "\n".join(f"{name:<26}{query.question}" for name, query in queries.items())
+        return "\n".join(f"{name:<28}{query.question}" for name, query in queries.items())
     if args.name not in queries:
         raise SystemExit(f"Unknown query {args.name!r}. Run `pricepilot query` to list them.")
     return f"{queries[args.name].question}\n\n{run_query(get_engine(), args.name).to_string()}"

@@ -4,9 +4,12 @@ import pandas as pd
 import pytest
 from sqlalchemy import create_engine, text
 
+from pricepilot import cli
+from pricepilot.config import Settings
 from pricepilot.database.connection import migrate
 from pricepilot.database.queries import read_sql
 from pricepilot.onboarding.service import Company, ImportBlockedError, import_data, restore_import
+from pricepilot.services.pipeline import ForeignDatabaseError
 from pricepilot.services.recommendations import decide, generate_recommendations
 from pricepilot.services.store import PostgresStore
 from pricepilot.services.training import train_models
@@ -135,3 +138,47 @@ def test_blocked_data_is_refused_with_reasons(company, folder) -> None:
 def test_company_data_never_mixes_with_the_demo(engine, folder) -> None:
     with pytest.raises(ImportBlockedError, match="demo data"):
         import_data(engine, raw(), folder, source="x", actor="o", today=TODAY)
+
+
+def test_the_command_line_checks_imports_and_restores(
+    imported, folder, tmp_path, monkeypatch, capsys
+) -> None:
+    engine, first = imported
+    settings = Settings(_env_file=None, data_dir=tmp_path, artifacts_dir=tmp_path / "artifacts")
+    monkeypatch.setattr(Settings, "imports_dir", folder)
+    monkeypatch.setattr(cli, "get_settings", lambda: settings)
+    monkeypatch.setattr(cli, "get_engine", lambda: engine)
+    monkeypatch.setattr("pricepilot.services.store.get_engine", lambda: engine)
+    paths = []
+    for name, table in company_files().items():
+        table.to_csv(tmp_path / f"{name}.csv", index=False)
+        paths.append(str(tmp_path / f"{name}.csv"))
+
+    def history() -> pd.Series:
+        return read_sql(engine, "SELECT import_id, status FROM data_imports").set_index(
+            "import_id"
+        )["status"]
+
+    before = history()
+    cli.main(["import", *paths, "--check-only"])
+    assert "Nothing was stored" in capsys.readouterr().out
+    assert history().equals(before)
+
+    cli.main(["import", *paths, "--actor", "owner"])
+    assert "is now the current data" in capsys.readouterr().out
+    assert len(history()) == len(before) + 1
+
+    cli.main(["imports", "--restore", str(first["import_id"])])
+    assert history()[first["import_id"]] == "active"
+    cli.main(["imports"])
+    assert "rolled_back" in capsys.readouterr().out
+
+    with pytest.raises(SystemExit, match="Not imported"):
+        cli.main(["import", str(tmp_path / "missing.csv")])
+    with pytest.raises(SystemExit, match=r"FILE\.COLUMN=HEADING"):
+        cli.main(["import", paths[0], "--map", "quantity"])
+    with pytest.raises(ForeignDatabaseError, match="imported company data"):
+        cli.main(["generate", "--force"])
+
+    cli.main(["templates"])
+    assert (settings.artifacts_dir / "import_template.xlsx").stat().st_size > 5_000

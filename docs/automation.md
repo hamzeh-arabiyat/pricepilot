@@ -6,7 +6,7 @@ Five workflow files are in `workflows/n8n`. They call the PricePilot API and con
 | --- | --- | --- |
 | `daily_pricing_analysis.json` | Daily, 06:00 | Loads competitor prices, checks data quality and stops if it fails, refreshes forecasts, generates recommendations, logs the run |
 | `competitor_price_alert.json` | Every 4 hours | Finds significant competitor moves, estimates the weekly revenue effect, logs the run |
-| `weekly_executive_report.json` | Monday, 07:00 | Fetches the weekly report and formats it for Slack and email |
+| `weekly_executive_report.json` | Monday, 07:00 | Fetches the weekly report and formats it for Slack and email. Not retried automatically, because with Claude switched on each call costs money |
 | `pricing_approval.json` | Webhook | Checks and records an approval or rejection with actor and note |
 | `error_handler.json` | When another workflow fails | Records the failure in the audit log |
 
@@ -43,11 +43,21 @@ It answers 200 on success, 403 for a wrong key, 404 for an unknown item, 409 if 
 ## Reliability
 
 - **Idempotency.** Each run sends a key made of the workflow and execution id, and `workflow_runs` accepts each key once. Recommendation batches have their own key, so a repeated request returns the stored batch.
-- **Retries.** HTTP nodes try three times.
+- **Retries.** HTTP nodes try three times, except the weekly report.
+- **Approvals answer first.** The webhook replies with the decision before writing its log, so a logging problem never looks like a failed approval.
+- **Drift.** The forecast refresh returns `health.retrain`. The workflow stores it with the run.
 - **Failures.** The error workflow writes a `failed` row, visible on the governance page.
 
 ## What was tested
 
-All five files were imported into n8n 1.123.112 and run against the live API. The daily, alert and weekly workflows completed. The approval webhook was called with valid, repeated, invalid, unknown and unauthorized requests and returned the codes above. A deliberately broken workflow was recorded by the error handler. Unit tests also check that the files have no credentials, that delivery nodes stay disabled and that every endpoint exists.
+| Check | Result |
+| --- | --- |
+| Import of all five files into n8n 1.123.112 | Works |
+| Schedule triggers, set to every minute for the test | 13 runs of the three scheduled workflows, all successful |
+| Email, sent to a mail server on the same computer that keeps everything | 18 messages arrived, one or more from each workflow |
+| Approval webhook with a wrong key, a valid, a repeated, an invalid and an unknown request | 403, 200, 409, 422, 404 |
+| A deliberately broken copy, run five times | Recorded five times as failed, five warning emails |
 
-**Not tested:** delivery to Slack or email, the schedule triggers over several days, and n8n inside Docker Compose.
+Unit tests also check that the files hold no credentials, that delivery nodes stay disabled, and that every endpoint exists.
+
+**Not tested:** delivery to a real mailbox or to Slack, weeks of continuous running, and n8n inside Docker Compose.

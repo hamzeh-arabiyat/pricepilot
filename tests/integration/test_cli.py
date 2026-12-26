@@ -53,6 +53,8 @@ def test_pipeline_from_nothing_to_snapshot(
     assert "Demo ready" in capsys.readouterr().out
     cli.main(["demo"])
     assert "already present" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="--force"):
+        cli.main(["generate"])
 
     metrics = latest_run(store, "simulation")["metrics"]
     strategies = {row["strategy"] for row in metrics["strategy_summary"]}

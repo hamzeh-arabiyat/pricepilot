@@ -41,7 +41,7 @@ CI builds and starts this stack on every push, then checks that the API and the 
 
 ## Public read-only demo
 
-The repository contains a 2.3 MB extract of the full-size results. In snapshot mode the dashboard needs no database and refuses all writes.
+The repository contains a 2.4 MB extract of the full-size results. In snapshot mode the dashboard needs no database and refuses all writes.
 
 **Streamlit Community Cloud**
 
@@ -60,7 +60,14 @@ docker build -t pricepilot .
 docker run -p 8501:8501 pricepilot
 ```
 
-The hosted steps have not been tried yet.
+The snapshot dashboard was tested locally and in CI. The hosted steps have not been tried, because they need the owner's account. They cost nothing on the free plan.
+
+| Protection | How |
+| --- | --- |
+| No changes | Snapshot mode has no database and refuses every write |
+| No cost | Without a key the assistant answers offline |
+| No private data | The extract holds only the simulated company |
+| Clear labels | Every page says that the data is synthetic, and results are marked History, Forecast, Estimate or Simulation |
 
 ## Settings
 
@@ -88,7 +95,7 @@ Calls cost money. The default model costs $4 per million input tokens and $20 pe
 
 ## Before running this for a real company
 
-- Put the dashboard and API behind single sign-on. The shared key identifies the application, not the person.
-- Use a managed PostgreSQL with backups, and give the application a role that cannot change tables.
-- Replace the simulator with real extracts in the same file format, and rerun every validation.
+- Read the [pilot plan](pilot_plan.md). The evidence so far supports a shadow-mode pilot, nothing more.
+- Import the data as described in [data onboarding](data_onboarding.md).
+- Follow [operations](operations.md) for access control, backup, updates, monitoring and recovery.
 - The answer cache and the request limit are per process. Move them to a shared store before running several copies.

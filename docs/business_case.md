@@ -31,24 +31,21 @@ The tool never changes a price. A person approves or rejects each recommendation
 
 ## Objective
 
-The default objective is **contribution profit**: net revenue minus landed cost minus variable cost (freight, picking, packing). Revenue is a poor objective, because a business can always buy revenue with margin. Management can switch to revenue, volume, inventory reduction or competitive position, and the engine then limits how much profit it will give up to get there.
+The default objective is **contribution profit**: net revenue minus landed cost, variable cost (freight, picking, packing), payment fees and the cost of returns. Revenue is a poor objective, because a business can always buy revenue with margin. Management can switch to revenue, volume, inventory reduction or competitive position, and the engine then limits how much profit it will give up to get there.
 
-Volume still matters: suppliers give rebates for it, and lost customers rarely come back. By default the engine must keep total units within 3% of what the usual margins would sell. Removing that floor raises simulated profit further but costs about 9% of units. That is a management decision, so it is a setting.
+Volume still matters: suppliers give rebates for it, and lost customers rarely come back. By default the engine must keep total volume, valued at today's prices, within 3% of what the usual margins would sell. Removing that floor raises simulated profit further but costs about 8% of units. That is a management decision, so it is a setting.
 
 ## What success would look like in a real company
 
-Simulated gains do not transfer to a real business. A real rollout would go in this order:
+Higher contribution per product than a randomly chosen comparison group, after refunds and the cost of changing prices. Nothing less proves it. In [unfamiliar test markets](model_evaluation.md#4-unfamiliar-markets) the engine's projected gains mostly did not appear, so a real company should start in shadow mode and stop early if the evidence is missing. The [pilot plan](pilot_plan.md) sets out stages, measures and stopping rules.
 
-1. **Shadow mode (4 to 8 weeks).** Produce recommendations and compare them with what the team did. Change nothing.
-2. **Controlled test.** Randomize matched products or regions into treatment and control. Pre-register contribution per week as the main metric, with units and customer complaints as guardrails.
-3. **Re-estimate.** Randomized price changes are the cleanest elasticity data a company can get. Feed them back into the model.
-4. **Widen by confidence.** Start with high-confidence, low-risk products and keep manual review for the rest.
+What can help from the first week, without any model being right: finding the products whose cost rose while the price stood still, promotions that lost money, sales below cost, and competitor moves that matter.
 
 ## Costs and risks
 
 | Risk | Control in the project |
 | --- | --- |
-| Elasticities are wrong | Reliability labels, shrinkage, a 10% change limit, stress tests with elasticities misstated by 30% |
+| Elasticities are wrong | Reliability labels, shrinkage, a 10% change limit, a break-even elasticity on every change, stress tests |
 | Bad competitor data triggers bad prices | Validation quarantines implausible quotes; stale or thin data forces manual review |
 | Profit gains hide volume loss | Portfolio volume floor; the units effect is shown beside every profit figure |
 | AI invents numbers | The assistant can only use figures returned by approved functions, and each answer is checked |

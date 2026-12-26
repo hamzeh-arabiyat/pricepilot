@@ -247,3 +247,19 @@ def test_workflow_log_updates_one_row_per_execution(client, store) -> None:
     assert first["workflow_run_id"] == done["workflow_run_id"]
     runs = store.load("workflow_runs")
     assert runs[runs["execution_key"] == "daily-1"]["status"].tolist() == ["success"]
+
+
+def test_oversized_and_unstorable_input_is_refused(client) -> None:
+    headers = KEY | {"Content-Type": "application/json"}
+    big = client.post("/assistant/query", content=b" " * 1_000_001, headers=headers)
+    assert big.status_code == 413
+    assert big.json()["error"]["code"] == "too_large"
+    unknown_size = client.post("/assistant/query", content=iter([b"{}"]), headers=headers)
+    assert unknown_size.status_code == 411
+
+    target = f"/recommendations/{pending(client)[0]['recommendation_id']}/approve"
+    nul = client.post(target, json={"actor": "a\x00b"}, headers=KEY)
+    nan = client.post(target, content=b'{"actor": "a", "approved_price": NaN}', headers=headers)
+    run = b'{"workflow_name":"w","execution_key":"k","status":"success","details":{"x":NaN}}'
+    log = client.post("/workflows/log", content=run, headers=headers)
+    assert [nul.status_code, nan.status_code, log.status_code] == [422, 422, 422]

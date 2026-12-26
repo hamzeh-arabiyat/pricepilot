@@ -256,7 +256,7 @@
           "mode": "name",
           "value": "#pricing"
         },
-        "text": "=PricePilot proposed {{ $('Generate recommendations').first().json.counts.increase }} increases and {{ $('Generate recommendations').first().json.counts.decrease }} decreases. {{ $('Generate recommendations').first().json.counts.manual_review }} products need a person. Projected contribution over four weeks: ${{ Math.round($('Generate recommendations').first().json.projected_profit_impact).toLocaleString('en-US') }} (model estimate).",
+        "text": "=PricePilot proposed {{ $('Generate recommendations').first().json.counts.increase }} increases and {{ $('Generate recommendations').first().json.counts.decrease }} decreases. {{ $('Generate recommendations').first().json.counts.manual_review }} products need a person. Projected contribution over four weeks: ${{ Math.round($('Generate recommendations').first().json.projected_profit_impact).toLocaleString('en-US') }} (model estimate).{{ $('Refresh forecasts').first().json.health.retrain ? ' Forecasts need retraining: ' + $('Refresh forecasts').first().json.health.reasons.join(', ') + '.' : '' }}",
         "otherOptions": {}
       },
       "id": "085f7a45-36b7-5fe7-8ef9-af257b292c0d",
@@ -281,7 +281,7 @@
         "toEmail": "pricing-team@example.com",
         "subject": "Daily price recommendations are ready",
         "emailFormat": "text",
-        "text": "=PricePilot proposed {{ $('Generate recommendations').first().json.counts.increase }} increases and {{ $('Generate recommendations').first().json.counts.decrease }} decreases. {{ $('Generate recommendations').first().json.counts.manual_review }} products need a person. Projected contribution over four weeks: ${{ Math.round($('Generate recommendations').first().json.projected_profit_impact).toLocaleString('en-US') }} (model estimate).",
+        "text": "=PricePilot proposed {{ $('Generate recommendations').first().json.counts.increase }} increases and {{ $('Generate recommendations').first().json.counts.decrease }} decreases. {{ $('Generate recommendations').first().json.counts.manual_review }} products need a person. Projected contribution over four weeks: ${{ Math.round($('Generate recommendations').first().json.projected_profit_impact).toLocaleString('en-US') }} (model estimate).{{ $('Refresh forecasts').first().json.health.retrain ? ' Forecasts need retraining: ' + $('Refresh forecasts').first().json.health.reasons.join(', ') + '.' : '' }}",
         "options": {}
       },
       "id": "ff1fd2e4-91d3-57f2-a6df-219bfa11a999",
@@ -311,7 +311,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'success', details: { rows_loaded: $('Load competitor prices').first().json.rows_loaded, batch_key: $('Generate recommendations').first().json.batch_key } }) }}"
+        "jsonBody": "={{ JSON.stringify({ workflow_name: $workflow.name, execution_key: $workflow.id + '-' + $execution.id, status: 'success', details: { rows_loaded: $('Load competitor prices').first().json.rows_loaded, batch_key: $('Generate recommendations').first().json.batch_key, forecast_health: $('Refresh forecasts').first().json.health } }) }}"
       },
       "id": "3941f5b2-0a4b-5388-b722-02c6fcfb3a04",
       "name": "Log success",

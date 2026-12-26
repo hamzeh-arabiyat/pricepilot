@@ -1,9 +1,12 @@
 """Guards on module boundaries: the hidden truth must stay hidden."""
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
+
+from pricepilot.database.models import Base
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGE = ROOT / "src" / "pricepilot"
@@ -58,3 +61,16 @@ def test_ci_runs_every_test_file() -> None:
         if f"tests/integration/{path.name}" not in workflow
     ]
     assert missing == []
+
+
+def test_the_data_dictionary_describes_every_table_and_column() -> None:
+    """A new column must be explained in the same change that adds it."""
+    text = (ROOT / "docs/data_dictionary.md").read_text(encoding="utf-8")
+    sections = dict(re.findall(r"^### `(\w+)`$(.*?)(?=^##|\Z)", text, re.M | re.S))
+    missing = [
+        f"{name}.{column.name}"
+        for name, table in Base.metadata.tables.items()
+        for column in table.columns
+        if f"`{column.name}`" not in sections.get(name, "")
+    ]
+    assert not missing

@@ -49,6 +49,8 @@ def create_app() -> FastAPI:
         length = request.headers.get("Content-Length", "0")
         if length.isdigit() and int(length) > MAX_BODY_BYTES:
             response: Response = error_response(request, 413, "The request is larger than 1 MB")
+        elif "Transfer-Encoding" in request.headers:  # its size would be unknown until read
+            response = error_response(request, 411, "Send the request with a Content-Length")
         else:
             response = await call_next(request)
         response.headers["X-Request-ID"] = request_id

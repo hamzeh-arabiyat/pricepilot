@@ -5,9 +5,10 @@
 ```mermaid
 flowchart LR
     SIM[Market simulator] -->|parquet files| ING[Validation and<br/>idempotent ingestion]
+    OWN[Company files<br/>CSV, Excel, PostgreSQL] -->|checked import| ING
     SIM -.->|hidden truth| EVAL[Evaluation only]
     ING --> DB[(PostgreSQL)]
-    DB --> SQL[18 business SQL queries]
+    DB --> SQL[21 business SQL queries]
     DB --> ECO[Elasticity model]
     DB --> FC[Demand forecast]
     ECO -->|slope| OPT[Price optimizer]
@@ -20,7 +21,7 @@ flowchart LR
     SVC --> API[FastAPI]
     SVC --> UI[Streamlit dashboard]
     SVC --> AI[Assistant: Claude or offline]
-    SVC --> PDF[Executive PDF]
+    SVC --> PDF[Executive PDF<br/>and Excel workbook]
     N8N[n8n workflows] -->|HTTP| API
     AI --> UI
     AI --> API
@@ -33,7 +34,8 @@ The dashboard and the API call the same service functions, so they cannot disagr
 | Path | Responsibility |
 | --- | --- |
 | `src/pricepilot/simulation` | Generates the market, holds the hidden truth, runs the strategy backtest |
-| `src/pricepilot/data` | Validates input files and loads them idempotently |
+| `src/pricepilot/data` | Validates simulator files and loads them idempotently |
+| `src/pricepilot/onboarding` | Reads, checks, scores and imports company data, with history and undo |
 | `src/pricepilot/database` | Tables, connection handling, SQL loader |
 | `src/pricepilot/analytics` | KPI formulas and product segmentation |
 | `src/pricepilot/econometrics` | Estimation panel, fixed-effects estimators, elasticities |
@@ -41,9 +43,10 @@ The dashboard and the API call the same service functions, so they cannot disagr
 | `src/pricepilot/optimization` | Policy, candidate prices, portfolio limits, explanations |
 | `src/pricepilot/services` | Use cases that combine the modules above |
 | `src/pricepilot/ai` | Assistant, approved functions, grounding check, cost control |
-| `src/pricepilot/reporting` | Two-page PDF |
+| `src/pricepilot/reporting` | Two-page PDF and Excel workbook |
 | `api`, `dashboard` | Thin interfaces over the services |
-| `sql/analytics`, `sql/views` | Business queries and views |
+| `sql/queries`, `sql/datasets`, `sql/views` | Business questions, inputs of the services, shared views |
+| `evaluation` | Test markets, their runner and the test on real sales |
 | `workflows/n8n` | Importable automations |
 
 ## Database
@@ -107,7 +110,7 @@ erDiagram
     }
 ```
 
-`workflow_runs`, `data_quality_issues` and `ai_usage` stand alone and are left out of the diagram. Every column is described in the [data dictionary](data_dictionary.md).
+`workflow_runs`, `data_quality_issues`, `ai_usage`, `business_settings` and `data_imports` stand alone and are left out of the diagram. Every column is described in the [data dictionary](data_dictionary.md).
 
 ## Decisions and trade-offs
 
@@ -117,13 +120,15 @@ erDiagram
 
 **Real PostgreSQL without Docker.** The project uses PostgreSQL features such as `ON CONFLICT`, `COPY`, window functions, triggers and materialized views, so SQLite would not do. The optional `embedded` dependency starts a private PostgreSQL 16 server from a Python package. Compose uses the official image. The code sees only a connection URL.
 
-**Two data stores behind one interface.** `PostgresStore` reads the database. `SnapshotStore` reads 2.3 MB of committed files and refuses every write. That lets a public demo run with no database, no key and no write path.
+**Two data stores behind one interface.** `PostgresStore` reads the database. `SnapshotStore` reads 2.4 MB of committed files and refuses every write. That lets a public demo run with no database, no key and no write path.
 
 **Idempotent loading.** Files are copied into a staging table, deduplicated and merged with `INSERT ... ON CONFLICT`. Loading the same file twice changes nothing. Rows that fail validation go to `data_quality_issues` instead of being silently dropped.
 
 **Idempotent recommendations.** Each batch has a key derived from its date, policy, inputs and engine version. The same request returns the stored batch.
 
-**The audit trail is enforced by the database.** A trigger rejects updates and deletes on `recommendation_history`, so an application bug cannot rewrite history.
+**One consistent view of the data.** Recommendations read all inputs in one repeatable-read transaction. If an import finishes meanwhile, the result is discarded with a clear message.
+
+**The audit trail is enforced by the database.** A trigger rejects updates, deletes and truncation of `recommendation_history`, so an application bug cannot rewrite history.
 
 **n8n only orchestrates.** Workflows call the API and hold no business logic. Pricing rules live in tested Python.
 
