@@ -1,0 +1,137 @@
+"""A company's own data from files to recommendations, and back to an earlier import."""
+
+import pandas as pd
+import pytest
+from sqlalchemy import create_engine, text
+
+from pricepilot.database.connection import migrate
+from pricepilot.database.queries import read_sql
+from pricepilot.onboarding.service import Company, ImportBlockedError, import_data, restore_import
+from pricepilot.services.recommendations import decide, generate_recommendations
+from pricepilot.services.store import PostgresStore
+from pricepilot.services.training import train_models
+from tests.company import TODAY, company_files, raw
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture(scope="module")
+def company(database_url: str):
+    """An empty database next to the demo one."""
+    admin = create_engine(database_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.execute(text("DROP DATABASE IF EXISTS company_test WITH (FORCE)"))
+        connection.execute(text("CREATE DATABASE company_test"))
+    engine = create_engine(admin.url.set(database="company_test"))
+    migrate(engine)
+    yield engine
+    engine.dispose()
+    with admin.connect() as connection:
+        connection.execute(text("DROP DATABASE company_test WITH (FORCE)"))
+    admin.dispose()
+
+
+@pytest.fixture(scope="module")
+def folder(tmp_path_factory):
+    return tmp_path_factory.mktemp("imports")
+
+
+@pytest.fixture(scope="module")
+def imported(company, folder):
+    result = import_data(
+        company, raw(), folder, source="test files", actor="owner",
+        company=Company("Test Parts", 0.03, 0.01), today=TODAY,
+    )  # fmt: skip
+    return company, result
+
+
+def test_imported_sales_match_the_files(imported) -> None:
+    engine, result = imported
+    sales = company_files()["sales"]
+    price = sales["Net Price"].str.replace(r"[$,]", "", regex=True).astype(float)
+    units = sales["Qty"].astype(int)
+    stored = read_sql(engine, "SELECT SUM(units) AS u, SUM(revenue) AS r FROM mv_product_week")
+    assert stored["u"].iloc[0] == units.sum()
+    assert stored["r"].iloc[0] == pytest.approx((price * units).sum(), rel=1e-4)
+    assert result["rows_rejected"] == 0
+    settings = PostgresStore(engine).load("business_settings").iloc[0]
+    assert (settings["origin"], settings["company_name"]) == ("business", "Test Parts")
+
+
+def test_the_whole_workflow_runs_on_company_data(imported, tmp_path) -> None:
+    """No competitor file, no promotions and unknown list prices must not stop anything."""
+    engine, _ = imported
+    train_models(engine, tmp_path, bootstrap_draws=20)
+    batch = generate_recommendations(engine, actor="owner")
+    frame = PostgresStore(engine).load("recommendations")
+    assert len(frame) == 24
+    assert set(batch["counts"]) <= {"increase", "decrease", "maintain", "manual_review"}
+    assert frame["competitor_avg_price"].isna().all()
+    assert not frame["rationale"].str.contains("nan", case=False).any()
+
+
+def test_a_wrong_import_can_be_undone(imported, folder, tmp_path) -> None:
+    engine, first = imported
+    store = PostgresStore(engine)
+    if store.load("recommendations").empty:
+        train_models(engine, tmp_path, bootstrap_draws=20)
+        generate_recommendations(engine, actor="owner")
+    before = read_sql(engine, "SELECT * FROM mv_product_week ORDER BY 1, 2, 3")
+    ids = read_sql(engine, "SELECT sku, product_id FROM products ORDER BY sku")
+    open_item = read_sql(
+        engine, "SELECT MIN(recommendation_id) AS i FROM pricing_recommendations "
+        "WHERE status = 'pending'",
+    )["i"].iloc[0]  # fmt: skip
+    decide(engine, int(open_item), True, "owner", "Checked")
+
+    wrong = company_files(seed=9, products=30)
+    second = import_data(engine, raw(wrong), folder, source="wrong", actor="owner", today=TODAY)
+    assert second["import_id"] > first["import_id"]
+    assert read_sql(engine, "SELECT COUNT(*) AS n FROM products")["n"].iloc[0] == 30
+    waiting = "SELECT COUNT(*) AS n FROM pricing_recommendations WHERE status = 'pending'"
+    assert read_sql(engine, waiting)["n"].iloc[0] == 0  # old proposals are closed
+
+    restore_import(engine, folder, first["import_id"], "owner")
+    after = read_sql(engine, "SELECT * FROM mv_product_week ORDER BY 1, 2, 3")
+    pd.testing.assert_frame_equal(before, after)
+    kept = read_sql(engine, "SELECT sku, product_id FROM products ORDER BY sku")
+    assert set(ids.itertuples(index=False)) <= set(kept.itertuples(index=False))
+    status = store.load("data_imports").set_index("import_id")["status"]
+    assert status[first["import_id"]] == "active"
+    assert status[second["import_id"]] == "rolled_back"
+    decided = read_sql(engine, "SELECT COUNT(*) AS n FROM recommendation_history "
+                               "WHERE to_status = 'approved'")  # fmt: skip
+    assert decided["n"].iloc[0] == 1  # the audit trail survives imports
+
+
+def test_a_failed_import_changes_nothing(imported, folder, monkeypatch) -> None:
+    from pricepilot.onboarding import service
+
+    engine, _ = imported
+    count = "SELECT (SELECT COUNT(*) FROM transactions) AS t, COUNT(*) AS i FROM data_imports"
+    before = read_sql(engine, count)
+
+    def broken(*args) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(service, "_save_company", broken)
+    with pytest.raises(OSError, match="disk full"):
+        import_data(engine, raw(), folder, source="x", actor="owner", today=TODAY)
+    pd.testing.assert_frame_equal(before, read_sql(engine, count))
+    assert {p.name for p in folder.iterdir()} <= {"import_0001", "import_0002"}
+
+
+def test_blocked_data_is_refused_with_reasons(company, folder) -> None:
+    files = company_files()
+    with pytest.raises(ImportBlockedError, match="Provide products"):
+        import_data(company, raw({"sales": files["sales"]}), folder, source="x", actor="o")
+    few = {k: files[k] for k in ("sales", "products")}
+    with pytest.raises(ImportBlockedError, match="cost"):
+        import_data(company, raw(few), folder, source="x", actor="o", today=TODAY)
+    with pytest.raises(ImportBlockedError, match="no import 99"):
+        restore_import(company, folder, 99, "o")
+
+
+def test_company_data_never_mixes_with_the_demo(engine, folder) -> None:
+    with pytest.raises(ImportBlockedError, match="demo data"):
+        import_data(engine, raw(), folder, source="x", actor="o", today=TODAY)
