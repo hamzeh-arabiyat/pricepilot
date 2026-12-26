@@ -8,18 +8,18 @@ All results use the full synthetic market (1,000 products, 104 weeks, seed 20241
 
 | Model | Validation WAPE | Test WAPE, weekly | Test WAPE, 4-week product | MAE | RMSE | Bias |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Seasonal naive (same week last year) | 83.8% | 87.3% | 39.9% | 1.87 | 3.45 | +15.2% |
-| 13-week moving average | 61.9% | 66.0% | 29.4% | 1.41 | 2.43 | +9.1% |
-| **Poisson regression** | 57.3% | **59.9%** | **20.7%** | 1.28 | 2.20 | -0.1% |
-| Random forest | 58.1% | 61.1% | 22.5% | 1.31 | 2.26 | +2.8% |
-| XGBoost | 57.3% | 60.3% | 21.5% | 1.29 | 2.30 | 0.0% |
-| *Perfect model (noise only)* | | *57.3%* | *15.3%* | | | |
+| Seasonal naive (same week last year) | 84.6% | 86.9% | 40.0% | 1.89 | 3.55 | +14.9% |
+| 13-week moving average | 62.0% | 65.4% | 29.5% | 1.42 | 2.48 | +8.8% |
+| **Poisson regression** | 57.1% | **59.6%** | **20.8%** | 1.29 | 2.23 | +0.3% |
+| Random forest | 58.3% | 60.8% | 22.6% | 1.32 | 2.33 | +3.5% |
+| XGBoost | 57.3% | 59.9% | 21.7% | 1.30 | 2.29 | +0.3% |
+| *Perfect model (noise only)* | | *56.9%* | *15.5%* | | | |
 
 WAPE is total absolute error divided by total units. The weekly column is by product and region. The four-week column is by product, the level at which prices are set.
 
-**Selection.** The simplest model within 1% of the best validation error wins. XGBoost and the Poisson regression tied in validation, so the Poisson regression was chosen. The test weeks play no part in the choice.
+**Selection.** The simplest model within 1% of the best validation error wins. The Poisson regression had the lowest validation error, just ahead of XGBoost, and is also the simpler of the two, so it was chosen. The test weeks play no part in the choice.
 
-**Why weekly error looks high.** A typical product sells one or two units a week in a region, so chance dominates. The simulator shows that even a perfect model would miss by 57.3%.
+**Why weekly error looks high.** A typical product sells one or two units a week in a region, so chance dominates. The simulator shows that even a perfect model would miss by 56.9%.
 
 ## 2. Elasticity
 
@@ -27,14 +27,14 @@ Scored against the hidden truth, which only the evaluation code can read.
 
 | Measure | Result |
 | --- | ---: |
-| Average estimate, true average | -2.57, -2.67 |
-| Correlation with the truth across products | 0.78 |
-| Typical error (RMSE), own data only | 0.81 |
-| Typical error (RMSE), after shrinkage | 0.43 |
-| Truth inside the 95% interval | 89.7% |
-| Typical error by label: high, medium, low reliability | 0.38, 0.44, 0.48 |
+| Average estimate, true average | -2.58, -2.67 |
+| Correlation with the truth across products | 0.80 |
+| Typical error (RMSE), own data only | 0.92 |
+| Typical error (RMSE), after shrinkage | 0.41 |
+| Truth inside the 95% interval | 93.4% |
+| Typical error by label: high, medium, low reliability | 0.34, 0.44, 0.48 |
 
-These are simple averages over products. The [methodology](econometric_methodology.md) quotes the pooled model (-2.60 against -2.71), where products with more sales count for more.
+These are simple averages over products. The [methodology](econometric_methodology.md) quotes the pooled model (-2.65 against -2.72), where products with more sales count for more.
 
 ## 3. Pricing strategies
 
@@ -42,13 +42,13 @@ These are simple averages over products. The [methodology](econometric_methodolo
 
 | Strategy | Contribution | 95% interval | Units | Revenue | Gross margin | Stockout rate |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Existing prices | baseline | | baseline | baseline | 34.7% | 1.4% |
-| Cost-plus | +0.4% | +0.3% to +0.5% | +3.5% | +3.5% | 33.8% | 1.5% |
-| Competitor matching | -6.8% | -6.9% to -6.7% | +19.4% | +12.0% | 29.7% | 2.3% |
-| Fixed margin | +0.0% | -0.0% to +0.1% | +2.3% | +0.0% | 34.7% | 1.5% |
-| Rule-based | -1.4% | -1.5% to -1.4% | +6.6% | +4.6% | 32.9% | 1.6% |
-| **PricePilot** | +2.2% | +2.1% to +2.3% | +4.0% | -1.2% | 35.7% | 1.4% |
-| Perfect information | +4.0% | +3.9% to +4.0% | +4.3% | -0.2% | 35.9% | 1.4% |
+| Existing prices | baseline | | baseline | baseline | 34.6% | 1.4% |
+| Cost-plus | +0.3% | +0.3% to +0.4% | +3.5% | +3.7% | 33.6% | 1.5% |
+| Competitor matching | -7.5% | -7.6% to -7.4% | +19.1% | +13.2% | 29.1% | 2.4% |
+| Fixed margin | +0.3% | +0.2% to +0.4% | +2.1% | -0.6% | 34.9% | 1.6% |
+| Rule-based | -1.6% | -1.7% to -1.6% | +6.7% | +5.2% | 32.6% | 1.7% |
+| **PricePilot** | +2.4% | +2.4% to +2.5% | +4.4% | -1.1% | 35.7% | 1.4% |
+| Perfect information | +4.1% | +4.1% to +4.2% | +4.6% | +0.1% | 35.8% | 1.4% |
 
 PricePilot's revenue falls while its contribution rises because it keeps more of each sales dollar: 32.1 cents of contribution, against 31.0 cents at existing prices.
 
@@ -58,34 +58,34 @@ Stockout rate here is the share of product-region weeks with unmet demand.
 
 | Condition | PricePilot | 95% interval | Units | Worst seed | Best simple rule |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Baseline | +2.2% | +2.1% to +2.3% | +4.0% | +1.8% | Cost-plus +0.4% |
-| Competitor prices -10% | +1.4% | +1.3% to +1.6% | +4.0% | +1.0% | Cost-plus +0.4% |
-| Supplier costs +15% | +4.7% | +4.5% to +4.8% | +3.8% | +4.3% | **Cost-plus +20.3%** |
-| Demand -20% | +2.1% | +2.0% to +2.2% | +4.0% | +1.8% | Cost-plus +0.4% |
-| Strong season | +2.4% | +2.2% to +2.7% | +3.5% | +2.0% | Cost-plus +0.2% |
-| Excess inventory | +2.2% | +2.0% to +2.3% | +3.9% | +1.8% | Cost-plus +0.5% |
-| Supply disruption | +3.3% | +3.1% to +3.4% | +4.4% | +2.8% | Cost-plus -1.4% |
-| Elasticities understated 30% | +2.2% | +2.1% to +2.3% | +3.7% | +2.0% | Cost-plus +0.4% |
-| Elasticities overstated 30% | +0.1% | +0.0% to +0.2% | +6.2% | -0.1% | **Cost-plus +0.4%** |
-| True demand is linear | +2.3% | +2.2% to +2.4% | +4.7% | +2.1% | Rule-based +0.4% |
-| True demand is kinked at rivals' price | +2.4% | +2.3% to +2.4% | +4.9% | +2.2% | **Cost-plus +3.9%** |
-| Rivals copy half of our moves | +2.5% | +2.4% to +2.6% | +3.9% | +2.3% | Cost-plus -0.6% |
-| Volume floor reset each cycle | +3.3% | +3.2% to +3.4% | -4.6% | +3.1% | Cost-plus +0.4% |
-| No volume floor | +3.7% | +3.6% to +3.9% | -9.6% | +3.6% | Cost-plus +0.4% |
-| Costs +15%, no volume floor | +8.8% | +8.7% to +9.0% | -9.7% | +8.5% | **Cost-plus +20.3%** |
+| Baseline | +2.4% | +2.4% to +2.5% | +4.4% | +2.2% | Cost-plus +0.3% |
+| Competitor prices -10% | +1.5% | +1.3% to +1.6% | +4.5% | +1.3% | Cost-plus +0.4% |
+| Supplier costs +15% | +4.6% | +4.4% to +4.8% | +4.4% | +4.2% | **Cost-plus +20.4%** |
+| Demand -20% | +2.4% | +2.2% to +2.6% | +4.4% | +2.1% | Fixed margin +0.4% |
+| Strong season | +2.7% | +2.5% to +2.8% | +3.9% | +2.5% | Fixed margin +0.3% |
+| Excess inventory | +2.4% | +2.3% to +2.5% | +4.3% | +2.2% | Fixed margin +0.5% |
+| Supply disruption | +3.2% | +3.0% to +3.4% | +4.5% | +2.9% | Fixed margin -1.6% |
+| Elasticities understated 30% | +2.5% | +2.3% to +2.6% | +4.1% | +2.3% | Cost-plus +0.3% |
+| Elasticities overstated 30% | +0.1% | 0.0% to +0.2% | +6.5% | -0.1% | **Cost-plus +0.3%** |
+| True demand is linear | +2.3% | +2.1% to +2.4% | +5.1% | +2.0% | Rule-based +0.3% |
+| True demand is kinked at rivals' price | +2.8% | +2.7% to +2.9% | +5.8% | +2.7% | **Cost-plus +4.3%** |
+| Rivals copy half of our moves | +2.7% | +2.5% to +2.9% | +4.3% | +2.3% | Fixed margin -0.4% |
+| Volume floor reset each cycle | +3.4% | +3.3% to +3.6% | -4.0% | +3.3% | Cost-plus +0.3% |
+| No volume floor | +3.9% | +3.8% to +4.0% | -9.4% | +3.7% | Cost-plus +0.3% |
+| Costs +15%, no volume floor | +8.7% | +8.5% to +8.9% | -9.1% | +8.3% | **Cost-plus +20.4%** |
 
 Bold marks the conditions in which a simple rule beat PricePilot. The last eight rows break one of its assumptions or change the volume policy.
 
 ### Where PricePilot loses
 
-**Costs jump 15%.** Cost-plus gains +20.3% and loses 25% of its units. PricePilot's limits hold it back. Removing them one at a time shows by how much:
+**Costs jump 15%.** Cost-plus gains +20.4% and loses 25% of its units. PricePilot's limits hold it back. Removing them one at a time shows by how much:
 
 | PricePilot's limits | Contribution | Units | With perfect information |
 | --- | ---: | ---: | ---: |
-| Default limits | +4.7% | +3.8% | +6.5% |
-| No volume floor | +8.8% | -9.7% | +11.2% |
-| Also no past-price range | +13.4% | -15.7% | +16.8% |
-| Also no competitor premium limit | +18.8% | -27.4% | +24.2% |
+| Default limits | +4.6% | +4.4% | +6.6% |
+| No volume floor | +8.7% | -9.1% | +10.8% |
+| Also no past-price range | +13.3% | -14.8% | +16.2% |
+| Also no competitor premium limit | +19.1% | -25.9% | +24.1% |
 
 The limits explain most of the gap. They treat last year's prices as a guide to this year's, and a sudden cost jump breaks that assumption. After a shock like this, a person should review the limits. Reproduce the table with `uv run --no-sync python scripts/cost_shock_limits.py`.
 
@@ -93,7 +93,7 @@ Two cautions apply. Existing prices do not react to the added shock, so every ga
 
 **Elasticities overstated by 30%.** The engine then believes customers are more price sensitive than they are, cuts too many prices and gives up margin. The gain falls to +0.1%. Understating by 30% does much less harm, because the limits stop large increases.
 
-**Demand kinked at rivals' price.** If customers react much more strongly above the competitors' price, cost-plus earns more: +3.9% against +2.4%.
+**Demand kinked at rivals' price.** If customers react much more strongly above the competitors' price, cost-plus earns more: +4.3% against +2.8%.
 
 ### Five different markets
 
@@ -101,13 +101,13 @@ The 95% intervals above cover luck with customers inside one market. To test whe
 
 | Market | PricePilot | Units | Best simple rule | Perfect information |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | +2.4% | +2.1% | Fixed margin +0.7% | +3.4% |
-| 2 | +2.0% | +0.9% | Cost-plus +0.0% | +3.5% |
-| 3 | +3.8% | +0.3% | Fixed margin +1.3% | +5.4% |
-| 4 | +3.2% | -0.4% | Fixed margin +1.1% | +4.9% |
-| 5 | +2.7% | +1.7% | Fixed margin +1.1% | +3.5% |
+| 1 | +3.2% | +1.7% | Fixed margin +1.2% | +4.4% |
+| 2 | +2.0% | +1.1% | Fixed margin +0.2% | +3.6% |
+| 3 | +4.1% | +0.1% | Fixed margin +1.6% | +5.5% |
+| 4 | +3.7% | -0.6% | Fixed margin +1.5% | +5.3% |
+| 5 | +2.8% | +2.2% | Fixed margin +1.5% | +4.0% |
 
-PricePilot gained between +2.0% and +3.8% and beat every simple rule in all five. The spread between markets is much wider than the interval within one market. Reproduce the table with `uv run --no-sync python scripts/market_robustness.py`.
+PricePilot gained between +2.0% and +4.1% and beat every simple rule in all five. The spread between markets is much wider than the interval within one market. Reproduce the table with `uv run --no-sync python scripts/market_robustness.py`.
 
 ## How to read these numbers
 

@@ -45,23 +45,23 @@ A product already outside the competitor band is not forced back into it. It may
 ## The four actions
 
 - **Increase** or **decrease**: the change passed every test and waits for approval.
-- **Maintain**: no permitted change is worth making. This is the most common answer (499 of 1,000 products).
+- **Maintain**: no permitted change is worth making. This is the most common answer (533 of 1,000 products).
 - **Manual review**: a person must decide, because the elasticity is unreliable, the data is thin or stale, the product sells below cost, the limits conflict, or the gain is attractive but not likely enough.
 
 Items in manual review are assumed to keep today's price when portfolio totals are calculated.
 
 ## A worked example
 
-BAT-0032, a deep cycle battery, sells for $94.99. Competitors average $95.27 and the estimated elasticity is -2.05.
+BRK-0043, a ceramic brake pad set, sells for $69.99. Competitors average $73.25 and the estimated elasticity is -2.18.
 
-- With constant elasticity *e*, the profit-maximizing margin is `1 / |e|`, so -2.05 implies 49% of the net price. The product earns 21%, so the engine looks upwards.
-- The increase limit caps the price at $104.49, and the highest .99 price below it is $103.99.
-- A 9.5% increase should cut units by 17.0%. The higher margin on the remaining units is worth more than the lost ones: +$234 over four weeks, with a 90% range of +$148 to +$344.
-- The recommendation is an increase to $103.99, limited by the maximum increase.
+- With constant elasticity *e*, the profit-maximizing margin is `1 / |e|`, so -2.18 implies 46% of the net price. The product earns 31%, so the engine looks upwards.
+- The increase limit caps the price at $76.99.
+- A 10% increase should cut units by 18.6%. The higher margin on the remaining units is worth more than the lost ones: +$134 over four weeks, with a 90% range of +$46 to +$235.
+- The recommendation is an increase to $76.99, limited by the maximum increase.
 
 ## Why most changes are increases
 
-291 increases and 62 decreases look one-sided, and a reviewer should ask why. The past pricing rule in the simulator is cost-plus, and it left the average product below its profit-maximizing price. The volume floor limits how much of that gap the engine may close. In a different market the split would differ.
+294 increases and 57 decreases look one-sided, and a reviewer should ask why. The past pricing rule in the simulator is cost-plus, and it left the average product below its profit-maximizing price. The volume floor limits how much of that gap the engine may close. In a different market the split would differ.
 
 ## Known simplifications
 

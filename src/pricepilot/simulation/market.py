@@ -24,6 +24,7 @@ from pricepilot.simulation.parameters import (
     BRAND_TIERS,
     CATEGORIES,
     COMPETITORS,
+    PART_COST_SIGMA,
     REGIONS,
     SimulationConfig,
 )
@@ -101,11 +102,12 @@ def _make_catalogue(cfg: SimulationConfig, rng: np.random.Generator) -> tuple:
 
     rows = []
     for cat_id, (spec, count) in enumerate(zip(CATEGORIES, counts, strict=True), start=1):
+        parts = list(spec.parts.items())
         tiers = rng.choice(list(BRAND_TIER_SHARE), count, p=list(BRAND_TIER_SHARE.values()))
         for k in range(count):
             brands, cost_mult, markup_mult, shift = BRAND_TIERS[tiers[k]]
-            cost = spec.cost_median * cost_mult * np.exp(rng.normal(0, spec.cost_sigma))
-            part = spec.parts[k % len(spec.parts)]
+            part, typical_cost = parts[k % len(parts)]
+            cost = typical_cost * cost_mult * np.exp(rng.normal(0, PART_COST_SIGMA))
             rows.append(
                 {
                     "sku": f"{spec.code}-{k + 1:04d}",

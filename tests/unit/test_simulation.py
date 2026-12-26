@@ -111,3 +111,12 @@ def test_workers_start_fresh_on_every_platform() -> None:
 
 def _process_type() -> str:
     return type(multiprocessing.current_process()).__name__
+
+
+def test_prices_suit_the_part_and_not_only_the_category() -> None:
+    market = simulate_market(SimulationConfig(400, 300, 40, seed=5))
+    part = market.products["product_name"].str.extract(r"^\S+ (.+) \d+$")[0]
+    typical = pd.Series(market.list_price[:, 0]).groupby(part).median()
+    assert typical["Coolant 1gal"] < 40 < 90 < typical["Radiator"]
+    assert typical["Spark Plug Set"] < 80 < typical["Timing Belt Kit"]
+    assert typical["Oil Filter"] < typical["Transmission Filter Kit"]

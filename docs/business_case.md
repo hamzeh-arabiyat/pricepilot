@@ -33,7 +33,7 @@ The tool never changes a price. A person approves or rejects each recommendation
 
 The default objective is **contribution profit**: net revenue minus landed cost minus variable cost (freight, picking, packing). Revenue is a poor objective, because a business can always buy revenue with margin. Management can switch to revenue, volume, inventory reduction or competitive position, and the engine then limits how much profit it will give up to get there.
 
-Volume still matters: suppliers give rebates for it, and lost customers rarely come back. By default the engine must keep total units within 3% of the starting level. Removing that floor raises simulated profit further but costs almost 10% of units. That is a management decision, so it is a setting.
+Volume still matters: suppliers give rebates for it, and lost customers rarely come back. By default the engine must keep total units within 3% of the starting level. Removing that floor raises simulated profit further but costs about 9% of units. That is a management decision, so it is a setting.
 
 ## What success would look like in a real company
 

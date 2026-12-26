@@ -17,8 +17,6 @@ class CategorySpec:
     name: str
     code: str
     share: float  # share of catalogue
-    cost_median: float  # USD landed cost
-    cost_sigma: float  # log dispersion of cost across SKUs
     markup: float  # typical markup over landed cost
     elasticity: float  # mean own-price elasticity
     cross_elasticity: float  # mean elasticity w.r.t. competitor price
@@ -26,54 +24,67 @@ class CategorySpec:
     season: tuple[tuple[float, float], ...]  # (log amplitude, peak week) for annual, semiannual
     annual_trend: float
     wholesale_share: float
-    parts: tuple[str, ...]
+    parts: dict[str, float]  # part -> typical landed cost in USD for a standard brand
 
 
 # Elasticities are centred near the mean own-price elasticity of -2.6 reported in the
 # Bijmolt, van Heerde & Pieters (2005) meta-analysis; category spread is our assumption.
+# Part costs are round figures chosen so that shelf prices look like ordinary US retail prices.
 # fmt: off
 CATEGORIES: tuple[CategorySpec, ...] = (
-    CategorySpec("Brake Components", "BRK", .13, 34, .55, .62, -2.60, 0.55, 1.6,
+    CategorySpec("Brake Components", "BRK", .13, .62, -2.60, 0.55, 1.6,
                  ((.08, 42), (.03, 10)), .02, .55,
-                 ("Ceramic Brake Pad Set", "Vented Brake Rotor", "Brake Caliper", "Brake Hose",
-                  "Wheel Cylinder", "Brake Drum")),
-    CategorySpec("Oil & Lubricants", "OIL", .09, 16, .45, .42, -3.50, 1.00, 3.4,
+                 {"Ceramic Brake Pad Set": 31, "Vented Brake Rotor": 40,
+                  "Brake Caliper": 58, "Brake Hose": 15,
+                  "Wheel Cylinder": 13.5, "Brake Drum": 37}),
+    CategorySpec("Oil & Lubricants", "OIL", .09, .42, -3.50, 1.00, 3.4,
                  ((.06, 24), (.05, 15)), .03, .60,
-                 ("Full Synthetic Motor Oil 5qt", "Gear Oil 1qt", "ATF Fluid 1gal",
-                  "Chain Lube", "Fork Oil 1L", "Grease Cartridge")),
-    CategorySpec("Filters", "FLT", .12, 9, .50, .75, -2.30, 0.70, 3.0,
+                 {"Full Synthetic Motor Oil 5qt": 22.5, "Gear Oil 1qt": 10,
+                  "ATF Fluid 1gal": 20, "Chain Lube": 10.5,
+                  "Fork Oil 1L": 12.5, "Grease Cartridge": 6.3}),
+    CategorySpec("Filters", "FLT", .12, .75, -2.30, 0.70, 3.0,
                  ((.05, 26), (.04, 16)), .02, .58,
-                 ("Oil Filter", "Engine Air Filter", "Cabin Air Filter", "Fuel Filter",
-                  "Transmission Filter Kit")),
-    CategorySpec("Batteries", "BAT", .07, 82, .35, .42, -3.10, 0.80, 1.2,
+                 {"Oil Filter": 6.3, "Engine Air Filter": 12.5,
+                  "Cabin Air Filter": 11, "Fuel Filter": 14,
+                  "Transmission Filter Kit": 19.5}),
+    CategorySpec("Batteries", "BAT", .07, .42, -3.10, 0.80, 1.2,
                  ((.18, 2), (.10, 4)), .03, .45,
-                 ("AGM Battery", "Flooded Battery", "Powersports Battery", "Deep Cycle Battery")),
-    CategorySpec("Suspension", "SUS", .10, 58, .50, .58, -2.60, 0.50, .9,
+                 {"AGM Battery": 148, "Flooded Battery": 99,
+                  "Powersports Battery": 67, "Deep Cycle Battery": 130}),
+    CategorySpec("Suspension", "SUS", .10, .58, -2.60, 0.50, .9,
                  ((.07, 20), (.02, 12)), .01, .50,
-                 ("Strut Assembly", "Shock Absorber", "Control Arm", "Ball Joint",
-                  "Sway Bar Link")),
-    CategorySpec("Motorcycle Accessories", "MOT", .12, 38, .65, .85, -2.35, 0.60, 1.4,
+                 {"Strut Assembly": 95, "Shock Absorber": 47,
+                  "Control Arm": 60, "Ball Joint": 24, "Sway Bar Link": 16.5}),
+    CategorySpec("Motorcycle Accessories", "MOT", .12, .85, -2.35, 0.60, 1.4,
                  ((.60, 23), (.08, 18)), .05, .25,
-                 ("Handlebar Grip Set", "Saddlebag", "LED Turn Signal Kit", "Windshield",
-                  "Crash Bar", "Phone Mount", "Heated Grip Kit")),
-    CategorySpec("Engine Components", "ENG", .12, 46, .70, .66, -2.30, 0.45, .9,
+                 {"Handlebar Grip Set": 15, "Saddlebag": 103,
+                  "LED Turn Signal Kit": 24, "Windshield": 76,
+                  "Crash Bar": 86, "Phone Mount": 21.5, "Heated Grip Kit": 51}),
+    CategorySpec("Engine Components", "ENG", .12, .66, -2.30, 0.45, .9,
                  ((.04, 22), (.02, 14)), .01, .52,
-                 ("Timing Belt Kit", "Valve Cover Gasket", "Engine Mount", "Spark Plug Set",
-                  "Piston Ring Set", "Oil Pump")),
-    CategorySpec("Electrical Components", "ELC", .10, 52, .65, .68, -2.45, 0.60, 1.1,
+                 {"Timing Belt Kit": 84, "Valve Cover Gasket": 19,
+                  "Engine Mount": 35, "Spark Plug Set": 23,
+                  "Piston Ring Set": 54, "Oil Pump": 66}),
+    CategorySpec("Electrical Components", "ELC", .10, .68, -2.45, 0.60, 1.1,
                  ((.07, 1), (.03, 5)), .04, .48,
-                 ("Alternator", "Starter Motor", "Ignition Coil", "Oxygen Sensor",
-                  "Relay Kit", "Regulator Rectifier")),
-    CategorySpec("Tires", "TIR", .08, 88, .35, .34, -3.60, 1.00, 1.6,
+                 {"Alternator": 125, "Starter Motor": 101,
+                  "Ignition Coil": 33, "Oxygen Sensor": 34.5, "Relay Kit": 15,
+                  "Regulator Rectifier": 56.5}),
+    CategorySpec("Tires", "TIR", .08, .34, -3.60, 1.00, 1.6,
                  ((.10, 45), (.16, 17)), .02, .40,
-                 ("All-Season Tire", "Winter Tire", "Performance Tire", "Motorcycle Rear Tire",
-                  "Motorcycle Front Tire", "Light Truck Tire")),
-    CategorySpec("Cooling Systems", "COL", .07, 44, .60, .64, -2.40, 0.55, 1.0,
+                 {"All-Season Tire": 97, "Winter Tire": 108,
+                  "Performance Tire": 138, "Motorcycle Rear Tire": 130,
+                  "Motorcycle Front Tire": 104, "Light Truck Tire": 145}),
+    CategorySpec("Cooling Systems", "COL", .07, .64, -2.40, 0.55, 1.0,
                  ((.28, 29), (.03, 3)), .02, .52,
-                 ("Radiator", "Water Pump", "Thermostat Housing", "Cooling Fan Assembly",
-                  "Coolant 1gal", "Radiator Hose Kit")),
+                 {"Radiator": 100, "Water Pump": 46,
+                  "Thermostat Housing": 25.5, "Cooling Fan Assembly": 82,
+                  "Coolant 1gal": 11.5, "Radiator Hose Kit": 29}),
 )
 # fmt: on
+
+# Spread of landed cost between products of the same part and brand tier (log scale).
+PART_COST_SIGMA = 0.20
 
 # Fictional brands: tier -> (names, cost multiplier, markup multiplier, elasticity shift)
 BRAND_TIERS: dict[str, tuple[tuple[str, ...], float, float, float]] = {

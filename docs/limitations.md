@@ -11,8 +11,8 @@ Read this before quoting any result.
 ## Elasticity
 
 - The cost instrument is valid only if supplier costs do not affect demand except through our price.
-- The estimates lean slightly towards zero (average bias +0.10), and the 95% intervals cover the truth 89.7% of the time.
-- 138 of 1,000 products have low reliability. They go to manual review.
+- The estimates lean slightly towards zero (average bias +0.09), and the 95% intervals cover the truth 93.4% of the time.
+- 109 of 1,000 products have low reliability. They go to manual review.
 - Dropping stockout weeks removes some of the strongest weeks of demand.
 - Hidden truth was used during development to find specification errors. A real analyst could not do that.
 
@@ -23,7 +23,7 @@ Read this before quoting any result.
 
 ## Optimization and backtest
 
-- The volume floor and the profit goal pull against each other. Without the floor, simulated profit rises further and units fall by almost 10%.
+- The volume floor and the profit goal pull against each other. Without the floor, simulated profit rises further and units fall by about 9%.
 - The limits restrain the engine when costs jump. In that scenario simple cost-plus earned far more contribution, at the price of a quarter of its units. See [where PricePilot loses](model_evaluation.md#where-pricepilot-loses).
 - "Existing prices" do not react to the extra shock in the cost scenario, which inflates every gain in it.
 - If elasticities are overstated by 30%, almost all of the gain disappears.
