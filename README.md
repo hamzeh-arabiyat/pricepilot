@@ -174,12 +174,6 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 | Running it | [Deployment](docs/deployment.md), [automation](docs/automation.md) |
 | Honest limits | [Limitations](docs/limitations.md) |
 
-## Limitations
-
-The simulator and the pricing model share some assumptions, so the simulated gain is likely to be optimistic. Products are priced independently, with no cannibalization. The live Claude integration was tested with a simulated client only, and Docker and CI have not run yet. The [full list](docs/limitations.md) is worth reading before quoting a number.
-
-Next steps would be a randomized price test, substitution between similar products, and customer loss over a longer horizon.
-
 ## License
 
 [MIT](LICENSE)
