@@ -12,7 +12,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from pricepilot.forecasting.features import FEATURES, HORIZON, add_future_weeks, build_features
+from pricepilot.forecasting.features import (
+    FEATURES,
+    HORIZON,
+    add_future_weeks,
+    as_forecast,
+    build_features,
+)
 from pricepilot.forecasting.models import CANDIDATES, Forecaster, LearnedForecast
 
 logger = logging.getLogger(__name__)
@@ -60,7 +66,7 @@ def _fit_predict(
     name: str, train: pd.DataFrame, score: pd.DataFrame
 ) -> tuple[Forecaster, np.ndarray]:
     model = CANDIDATES[name]().fit(train, train["units"].to_numpy(dtype=float))
-    return model, model.predict(score)
+    return model, model.predict(as_forecast(score))
 
 
 def _origin_split(

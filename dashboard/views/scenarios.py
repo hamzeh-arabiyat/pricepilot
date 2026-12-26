@@ -127,39 +127,38 @@ def _strategies() -> None:
     rows = summary[summary["scenario"] == scenario].set_index("strategy").loc[STRATEGY_ORDER]
     rows = rows.reset_index()
     colors = [TEAL, *[BLUE] * 4, CONTEXT]
-    left, right = st.columns([1.25, 1])
-    with left:
-        figure = ui.intervals(
-            rows, "contribution_change_pct", "ci_low", "ci_high", "strategy", colors, "+.1%"
-        )
-        figure.add_vline(x=0, line={"color": NAVY, "width": 1.2})
-        figure.update_xaxes(tickformat="+.0%", title="Contribution against existing prices")
-        ui.show(figure, "strategies", "Contribution change by pricing strategy with intervals", 330)
-    with right:
-        columns = [
-            "strategy", "contribution_change_pct", "revenue_change_pct", "units_change_pct",
-            "gross_margin_pct", "stockout_rate", "worst_seed",
-        ]  # fmt: skip
-        percent = st.column_config.NumberColumn
-        st.dataframe(
-            rows[columns],
-            hide_index=True,
-            column_config={
-                "strategy": "Strategy",
-                "contribution_change_pct": percent("Contribution", format="percent"),
-                "revenue_change_pct": percent("Revenue", format="percent"),
-                "units_change_pct": percent("Units", format="percent"),
-                "gross_margin_pct": percent("Gross margin", format="percent"),
-                "stockout_rate": percent("Stockouts", format="percent"),
-                "worst_seed": percent("Worst run", format="percent"),
-            },
-        )
-        ui.download(summary, "strategy_simulation", "Download all scenarios")
+    figure = ui.intervals(
+        rows, "contribution_change_pct", "ci_low", "ci_high", "strategy", colors, "+.1%"
+    )
+    figure.add_vline(x=0, line={"color": NAVY, "width": 1.2})
+    figure.update_xaxes(tickformat="+.0%", title="Contribution against existing pricing")
+    ui.show(figure, "strategies", "Contribution change by pricing strategy with intervals", 300)
+    columns = [
+        "strategy", "contribution_change_pct", "revenue_change_pct", "units_change_pct",
+        "gross_margin_pct", "stockout_rate", "price_changes", "worst_seed",
+    ]  # fmt: skip
+    percent = st.column_config.NumberColumn
+    st.dataframe(
+        summary[summary["scenario"] == scenario][columns],
+        hide_index=True,
+        column_config={
+            "strategy": "Strategy",
+            "contribution_change_pct": percent("Contribution", format="percent"),
+            "revenue_change_pct": percent("Revenue", format="percent"),
+            "units_change_pct": percent("Units", format="percent"),
+            "gross_margin_pct": percent("Gross margin", format="percent"),
+            "stockout_rate": percent("Stockouts", format="percent"),
+            "price_changes": percent("Price changes", format="localized", help="Over 24 weeks"),
+            "worst_seed": percent("Worst run", format="percent"),
+        },
+    )
+    ui.download(summary, "strategy_simulation", "Download all scenarios")
     seeds = int(rows["seeds"].iloc[0])
     st.caption(
         f"24 simulated weeks, averaged over {seeds} random demand paths shared by every strategy. "
         "Whiskers are 95% intervals for simulation noise only. 'Perfect information' is the "
-        "same engine given the true demand model, which no real company has."
+        "same engine given the true demand model, which no real company has. 'Existing pricing' "
+        "is management's own rule, which keeps reacting to costs, rivals and demand."
     )
 
     losses = strategy_losses(summary)
@@ -174,9 +173,9 @@ def _strategies() -> None:
             )
         )
         st.caption(
-            "PricePilot must protect total units and stay near last year's prices and competitors. "
-            "The simpler strategies have none of these limits, so they raise prices much further "
-            "in a cost shock. After a shock, management should review the limits."
+            "PricePilot sends uncertain products to a person and keeps their old price until "
+            "someone decides. In a sudden cost jump that delay costs more than the optimizer "
+            "earns, so clear the review queue first."
         )
 
     own = summary[summary["strategy"] == "PricePilot"].reset_index(drop=True)
@@ -185,7 +184,7 @@ def _strategies() -> None:
         own, "contribution_change_pct", "ci_low", "ci_high", "scenario", [TEAL] * len(own), "+.1%"
     )
     figure.add_vline(x=0, line={"color": NAVY, "width": 1.2})
-    figure.update_xaxes(tickformat="+.0%", title="Contribution against existing prices")
+    figure.update_xaxes(tickformat="+.0%", title="Contribution against existing pricing")
     ui.show(figure, "robustness", "PricePilot contribution change under each scenario", 470)
     st.caption(
         "The last eight rows break an assumption or change the policy. Results depend most on "

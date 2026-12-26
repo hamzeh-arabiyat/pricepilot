@@ -100,7 +100,7 @@ def _products() -> None:
     ):
         ui.kpi(column, f"{level.title()} reliability", f"{counts.get(level, 0):,}", help=meaning)
 
-    left, right = st.columns([1, 1.5])
+    left, right = st.container(), st.container()  # stacked: the table needs the full width
     with left:
         figure = go.Figure()
         for level, color in RELIABILITY.items():
@@ -112,7 +112,7 @@ def _products() -> None:
         figure.update_layout(barmode="stack", bargap=0.06)
         figure.update_xaxes(title="Elasticity")
         figure.update_yaxes(title="Products")
-        ui.show(figure, "distribution", "Histogram of product elasticities by reliability", 360)
+        ui.show(figure, "distribution", "Histogram of product elasticities by reliability", 280)
     with right:
         chosen = st.multiselect(
             "Category", sorted(frame["category_name"].unique()), placeholder="All", key="el_cat"

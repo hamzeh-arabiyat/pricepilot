@@ -26,7 +26,7 @@ def _curve(product_id: int) -> pd.DataFrame:
 
 
 def _filters(frame: pd.DataFrame) -> pd.DataFrame:
-    columns = st.columns([2, 2, 1.4, 1.4])
+    columns = st.columns([1.6, 2.8, 1.2, 1.2])
     categories = ui.multiselect_filter(
         columns[0], "Category", sorted(frame["category_name"].unique()), "price_category"
     )
@@ -69,7 +69,7 @@ def _summary(frame: pd.DataFrame, catalogue_units: float) -> None:
         "Effect on total units",
         f"{totals['units_change_pct']:+.1%}",
         help="Effect of the proposed changes in this selection on units across the whole "
-        "catalogue. The portfolio floor limits the loss to 3%.",
+        "catalogue. The portfolio floor keeps units within 3% of what usual margins would sell.",
     )
 
 
@@ -100,10 +100,10 @@ def _scatter(frame: pd.DataFrame) -> None:
 
 def _table(frame: pd.DataFrame) -> int | None:
     columns = [
-        "sku", "product_name", "category_name", "action", "current_price", "recommended_price",
-        "price_change_pct", "competitor_avg_price", "elasticity", "current_margin_pct",
-        "projected_margin_pct", "profit_impact", "profit_impact_low", "profit_impact_high",
-        "probability_of_gain", "confidence", "risk", "status",
+        "sku", "product_name", "action", "current_price", "recommended_price", "price_change_pct",
+        "profit_impact", "probability_of_gain", "risk", "confidence", "elasticity",
+        "competitor_avg_price", "category_name", "current_margin_pct", "projected_margin_pct",
+        "profit_impact_low", "profit_impact_high", "status",
     ]  # fmt: skip
     money = {"format": "dollar"}
     number = st.column_config.NumberColumn
@@ -126,7 +126,7 @@ def _table(frame: pd.DataFrame) -> int | None:
             "elasticity": number("Elasticity", format="%.2f"),
             "current_margin_pct": number("Contribution margin now", format="percent"),
             "projected_margin_pct": number("Projected margin", format="percent"),
-            "profit_impact": number("Contribution impact", **money),
+            "profit_impact": number("Gain, 4 weeks", **money),
             "profit_impact_low": number("Low (5%)", **money),
             "profit_impact_high": number("High (95%)", **money),
             "probability_of_gain": number("Chance of gain", format="percent"),

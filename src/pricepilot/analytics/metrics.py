@@ -42,7 +42,7 @@ def strategy_losses(summary: pd.DataFrame) -> pd.DataFrame:
     ``summary`` holds one row per scenario and strategy. Shown wherever the simulation is
     reported, so a good baseline average cannot hide the conditions where the method loses.
     """
-    contenders = summary[~summary["strategy"].isin(["Existing prices", "Perfect information"])]
+    contenders = summary[~summary["strategy"].isin(["Existing pricing", "Perfect information"])]
     best = contenders.loc[contenders.groupby("scenario")["contribution_change_pct"].idxmax()]
     own = summary[summary["strategy"] == "PricePilot"].set_index("scenario")
     lost = best[best["strategy"] != "PricePilot"].reset_index(drop=True)

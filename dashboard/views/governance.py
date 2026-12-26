@@ -29,7 +29,7 @@ def _forecasts(simulation: dict | None) -> None:
     metrics = ui.latest_metrics("forecast")
     comparison = pd.DataFrame(metrics["comparison"])
     st.subheader("Forecast accuracy on held-out weeks")
-    left, right = st.columns([1.1, 1])
+    left, right = st.container(), st.container()  # stacked: the table needs the full width
     with left:
         figure = go.Figure(
             go.Bar(
@@ -128,7 +128,7 @@ def _truth(simulation: dict | None) -> None:
 
 
 def _quality() -> None:
-    left, right = st.columns(2)
+    left, right = st.columns([1, 1.6])
     with left:
         st.subheader("Rejected input rows")
         issues = ui.load("data_quality")
@@ -191,8 +191,8 @@ def _controls() -> None:
 - **The audit trail cannot be edited.** A database trigger blocks updates and deletes.
 - **Weak evidence stops automation.** Unreliable elasticities, stale competitor prices and
   below-cost items go to a person.
-- **Limits always apply.** Price moves are capped at 10%, prices stay near last year's range, and
-  total units may not fall more than 3%.
+- **Limits always apply.** Price moves are capped at 10%, prices stay near last year's range unless
+  cost has risen, and total units stay within 3% of what usual margins would sell.
 - **Hidden values stay hidden.** Tests fail the build if model code imports simulator parameters.
             """
         )

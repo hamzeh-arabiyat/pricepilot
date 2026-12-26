@@ -12,28 +12,28 @@
 
 | Question | Measured answer |
 | --- | --- |
-| Does the elasticity method recover the truth? | Naive regression: -0.22. PricePilot: **-2.65**. True average in the simulator: -2.72 |
-| How good is the forecast? | **20.8%** error (WAPE) on four-week product demand, against 40.0% for last year's sales and 15.5% for a perfect model |
-| Does pricing improve? | Simulated contribution **+2.4%** against existing prices (95% interval 2.4% to 2.5%), with units +4.4% |
-| When does it lose? | A 15% cost jump: plain cost-plus earns more. Elasticities overstated by 30%: the gain falls to +0.1% |
+| Does the elasticity method recover the truth? | PricePilot: **-2.65**. True average in the simulator: -2.72. Standard fixed-effects regression: -1.21. No controls at all: -0.22 |
+| How good is the forecast? | **23.5%** error (WAPE) on four-week product demand, using only what is known at the forecast date. Last year's sales: 40.0%. A perfect model: 15.5% |
+| Does pricing improve? | Simulated contribution **+3.3%** against existing pricing (95% interval 3.3% to 3.4%), with units -2.4% |
+| When does it lose? | A sudden 15% cost jump: **-3.9%**, while plain cost-plus earns +1.2%. Elasticities overstated by 30%: the gain falls to +0.4% |
 
 ### Strategy comparison
 
-24 simulated weeks, 1,000 products, 20 random seeds. Every strategy meets the same customers, costs and competitor prices.
+24 simulated weeks, 1,000 products, 20 random seeds. Every strategy meets the same customers, costs and competitor prices. "Existing pricing" is management's own rule, which keeps reacting to all three.
 
 | Strategy | Contribution | Units | Revenue |
 | --- | ---: | ---: | ---: |
-| Existing prices | baseline | baseline | baseline |
-| Cost-plus | +0.3% | +3.5% | +3.7% |
-| Competitor matching | -7.5% | +19.1% | +13.2% |
-| Fixed margin | +0.3% | +2.1% | -0.6% |
-| Rule-based | -1.6% | +6.7% | +5.2% |
-| **PricePilot** | **+2.4%** | **+4.4%** | **-1.1%** |
-| *Same engine with perfect information* | *+4.1%* | *+4.6%* | *+0.1%* |
+| Existing pricing | baseline | baseline | baseline |
+| Cost-plus | +0.2% | +1.7% | +1.7% |
+| Competitor matching | -7.7% | +19.8% | +13.7% |
+| Fixed margin | +0.1% | +2.8% | -0.2% |
+| Rule-based | -1.8% | +7.3% | +5.7% |
+| **PricePilot** | **+3.3%** | **-2.4%** | **-2.9%** |
+| *Same engine with perfect information* | *+5.0%* | *-2.0%* | *-1.9%* |
 
-PricePilot aims for profit, not sales, which is why its revenue falls slightly. It keeps 32.1 cents of contribution from each dollar of sales, against 31.0 cents at existing prices, and that more than covers the 1.1% drop.
+PricePilot aims for profit, not sales. It gives up some volume, up to a limit that management sets, and keeps 33.1 cents of contribution from each dollar of sales instead of 31.2. With a stricter limit, tied to the volume at starting prices, the gain is +2.2% and units rise 5.3%.
 
-In five more markets with different products, costs and elasticities, PricePilot gained between 2.0% and 4.1% and beat every simple rule each time. See [model evaluation](docs/model_evaluation.md) for every scenario, including the ones PricePilot loses.
+In five more markets with different products, costs and elasticities, PricePilot gained between 2.5% and 4.7% and beat every simple rule each time. See [model evaluation](docs/model_evaluation.md) for every scenario, including the ones PricePilot loses.
 
 ## Quick start
 
@@ -90,7 +90,7 @@ flowchart LR
 
 1. **Elasticity.** Poisson regression with fixed effects, supplier cost as an instrument, and shrinkage for products with little price history. [Method](docs/econometric_methodology.md)
 2. **Forecast.** Five models compared on time-ordered splits. A regularized Poisson regression did as well as XGBoost and is simpler, so it was chosen. [Evaluation](docs/model_evaluation.md)
-3. **Optimizer.** Tests about 40 prices per product under 200 versions of demand, within limits on price change, margin, competitor gap and total volume. Weak evidence leaves the price alone or sends it to a person. [Method](docs/pricing_optimization.md)
+3. **Optimizer.** Tests about 40 prices per product under 200 versions of demand, within limits on price change, margin, competitor gap and total volume. Cost increases can always be passed on. Weak evidence leaves the price alone or sends it to a person. [Method](docs/pricing_optimization.md)
 4. **Assistant.** Answers questions in plain English using approved read-only functions, and every figure is checked against their results. It works offline by default and can use Claude when you add a key.
 
 Models and optimizer code cannot import the simulator's hidden parameters. A test enforces it.
@@ -123,12 +123,12 @@ curl "http://localhost:8000/recommendations?action=increase&limit=1"
 
 ```json
 {
-  "total": 27, "limit": 1, "offset": 0,
+  "total": 44, "limit": 1, "offset": 0,
   "items": [{
     "sku": "BRK-0012", "action": "increase", "status": "pending",
     "current_price": 103.99, "recommended_price": 113.99,
-    "elasticity": -2.06, "profit_impact": 522.25,
-    "profit_impact_low": 215.39, "profit_impact_high": 983.13,
+    "elasticity": -2.06, "profit_impact": 521.88,
+    "profit_impact_low": 211.01, "profit_impact_high": 987.69,
     "confidence": "high", "risk": "medium",
     "binding_constraints": ["maximum increase"]
   }]
@@ -167,7 +167,7 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 
 ## Tests
 
-368 automated tests cover 97% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
+384 automated tests cover 97% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
 
 ```powershell
 .\scripts\tasks.ps1 test

@@ -15,6 +15,11 @@ def demand_error_for(base_units: pd.Series, relative_error: dict[str, float]) ->
     return tiers.astype(str).map(relative_error).to_numpy(dtype=float)
 
 
+def usual_margin_price(unit_cost: pd.Series, usual_margin: pd.Series) -> pd.Series:
+    """List price that earns a product's customary gross margin at the given cost."""
+    return unit_cost / (1 - usual_margin)
+
+
 def available_supply(
     on_hand: pd.Series, on_order: pd.Series, lead_time_weeks: pd.Series, horizon_weeks: int
 ) -> pd.Series:
@@ -46,7 +51,8 @@ def build_inputs(
 
     Args:
         forecast: product_id, region_id, week_start, forecast_units.
-        price_range: product_id, min_observed_price, max_observed_price (past year).
+        price_range: product_id, min_observed_price, max_observed_price and usual_margin, all
+            from the past year.
     """
     first_weeks = np.sort(forecast["week_start"].unique())[:horizon_weeks]
     base = (
@@ -62,6 +68,7 @@ def build_inputs(
     )
     merged["base_units"] = merged["product_id"].map(base).fillna(0.0)
     merged["current_price"] = merged["list_price"]
+    merged["reference_price"] = usual_margin_price(merged["unit_cost"], merged["usual_margin"])
     merged["available_units"] = available_supply(
         merged["on_hand"], merged["on_order"], merged["lead_time_weeks"], horizon_weeks
     )

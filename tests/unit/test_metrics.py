@@ -7,11 +7,11 @@ from pricepilot.analytics.metrics import recommendation_totals, strategy_losses
 
 def test_strategy_losses_reports_only_scenarios_a_simpler_rule_won() -> None:
     rows = [
-        ("Baseline", "Existing prices", 0.0, 0.0),
+        ("Baseline", "Existing pricing", 0.0, 0.0),
         ("Baseline", "Cost-plus", 0.01, 0.03),
         ("Baseline", "PricePilot", 0.02, 0.04),
         ("Baseline", "Perfect information", 0.05, 0.04),
-        ("Cost shock", "Existing prices", 0.0, 0.0),
+        ("Cost shock", "Existing pricing", 0.0, 0.0),
         ("Cost shock", "Cost-plus", 0.20, -0.25),
         ("Cost shock", "Fixed margin", 0.19, -0.23),
         ("Cost shock", "PricePilot", 0.05, 0.04),

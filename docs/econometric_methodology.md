@@ -68,6 +68,12 @@ Products whose own price barely moved fall back to the category estimate. Low-re
 
 Against the true product-level values: correlation 0.80, bias +0.09, and the stated 95% intervals contain the truth 93.4% of the time. The intervals are therefore slightly too narrow.
 
+## How wide is the interval, really?
+
+The table's interval clusters by product and takes the first stage as given. Both choices are optimistic: cost shocks hit all products of a supplier together, and the first stage is itself an estimate. Repeating both stages on 200 resamples of the 24 suppliers gives a standard error of 0.091 instead of 0.071, and an interval of **-2.81 to -2.46**. That is the interval to quote. It still contains the truth and excludes every simpler specification.
+
+Leaving out promotion weeks changes the estimate only from -2.65 to -2.67, so temporary discounts do not drive it. Reproduce the interval with `uv run --no-sync python scripts/elasticity_bootstrap.py`.
+
 ## Assumptions
 
 1. **Exclusion.** Supplier cost affects demand only through our price. This fails if competitors' costs rise together with ours and raise their prices. The model controls for competitor price to reduce that risk.

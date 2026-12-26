@@ -107,6 +107,26 @@ def test_price_volume_mix_explains_the_whole_revenue_change(engine) -> None:
     pd.testing.assert_series_equal(pvm[effects].sum(axis=1), change, check_names=False, atol=0.05)
 
 
+def test_volume_effect_is_the_company_volume_effect(engine) -> None:
+    """Regression: mix between categories was once reported as volume."""
+    sold = read_sql(
+        engine,
+        """
+        SELECT product_id,
+               SUM(units) FILTER (WHERE week_start > last_week - 91) AS q1,
+               SUM(units) FILTER (WHERE week_start <= last_week - 364) AS q0,
+               SUM(revenue) FILTER (WHERE week_start <= last_week - 364) AS r0
+        FROM mv_product_week, v_business_date
+        WHERE week_start >= last_week - 448
+        GROUP BY product_id
+        """,
+    ).astype(float)
+    both = sold[(sold["q0"] > 0) & (sold["q1"] > 0)]
+    growth = both["q1"].sum() / both["q0"].sum() - 1
+    volume = run_query(engine, "price_volume_mix")["volume_effect"].astype(float).sum()
+    assert volume == pytest.approx(growth * both["r0"].sum(), abs=0.5)
+
+
 def test_margin_bridge_explains_the_whole_margin_change(engine) -> None:
     bridge = run_query(engine, "margin_bridge")
     effects = bridge[["price_effect_pp", "cost_effect_pp", "mix_effect_pp"]].to_numpy().sum()

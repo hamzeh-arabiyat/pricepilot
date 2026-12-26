@@ -7,7 +7,13 @@ import pandas as pd
 import pytest
 
 from pricepilot.econometrics.elasticity import estimate_elasticities
-from pricepilot.forecasting.features import HORIZON, LAGGED_FEATURES, build_features
+from pricepilot.forecasting.features import (
+    FEATURES,
+    HORIZON,
+    LAGGED_FEATURES,
+    as_forecast,
+    build_features,
+)
 from pricepilot.forecasting.training import (
     TEST_WEEKS,
     forecast_metrics,
@@ -68,6 +74,18 @@ def test_lagged_features_ignore_everything_inside_the_horizon(panel) -> None:
     a, b = build_features(panel), build_features(scrambled)
     final = a["week_start"] == last
     pd.testing.assert_frame_equal(a.loc[final, LAGGED_FEATURES], b.loc[final, LAGGED_FEATURES])
+
+
+def test_forecast_scoring_ignores_prices_set_after_the_forecast(panel) -> None:
+    """Regression: accuracy was once measured with the prices and promotions later charged."""
+    last = panel["week_start"].max()
+    recent = panel["week_start"] > last - pd.Timedelta(weeks=HORIZON)
+    changed = panel.copy()
+    changed.loc[recent, ["log_price", "log_list_price"]] += 0.5
+    changed.loc[recent, "promo_discount_pct"] = 0.3
+    a, b = as_forecast(build_features(panel)), as_forecast(build_features(changed))
+    final = a["week_start"] == last
+    pd.testing.assert_frame_equal(a.loc[final, FEATURES], b.loc[final, FEATURES])
 
 
 def test_lagged_features_do_use_older_weeks(panel) -> None:
@@ -138,7 +156,7 @@ def test_backtest_is_reproducible_and_paired(backtest) -> None:
 
 def test_backtest_summary_measures_against_existing_prices(backtest) -> None:
     summary = summarize_backtest(backtest[1]).set_index(["scenario", "strategy"])
-    reference = summary.xs("Existing prices", level="strategy")
+    reference = summary.xs("Existing pricing", level="strategy")
     assert (reference["contribution_change_pct"] == 0).all()
     baseline = summary.loc["Baseline"]
     # The engine fed the truth must beat every simple rule. PricePilot itself has no such promise.
@@ -146,6 +164,21 @@ def test_backtest_summary_measures_against_existing_prices(backtest) -> None:
     ceiling = baseline.loc["Perfect information", "contribution"]
     assert ceiling > baseline.loc[rules, "contribution"].max()
     assert (summary["ci_low"] <= summary["contribution_change_pct"]).all()
+
+
+def test_existing_pricing_reacts_to_a_cost_shock(backtest) -> None:
+    """Regression: the reference once replayed old prices, which flattered every strategy."""
+    environment, _ = backtest
+    shock = next(s for s in SCENARIOS if s.cost_factor > 1)
+    runs = run_backtest(
+        environment, [SCENARIOS[0], shock], baseline_seeds=1, scenario_seeds=1,
+        strategies=["Existing pricing", "Cost-plus"],
+    ).set_index(["scenario", "strategy"])  # fmt: skip
+    average = runs["revenue"] / runs["units"]
+    existing = average[shock.name, "Existing pricing"] / average["Baseline", "Existing pricing"]
+    assert existing > 1.05
+    ratio = runs["contribution"][shock.name]
+    assert ratio["Cost-plus"] / ratio["Existing pricing"] == pytest.approx(1, abs=0.10)
 
 
 def test_cycle_models_only_see_the_past(backtest, panel, market) -> None:

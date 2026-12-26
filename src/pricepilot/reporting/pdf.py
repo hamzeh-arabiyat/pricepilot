@@ -236,14 +236,14 @@ def _simulation(store: Store) -> list[Flowable]:
         return [Paragraph(text, BODY)]
     summary = pd.DataFrame(run["metrics"]["strategy_summary"])
     baseline = summary[
-        (summary["scenario"] == "Baseline") & (summary["strategy"] != "Existing prices")
+        (summary["scenario"] == "Baseline") & (summary["strategy"] != "Existing pricing")
     ].sort_values("contribution_change_pct", ascending=False)
     own = summary[summary["strategy"] == "PricePilot"].set_index("scenario")
     base = own.loc["Baseline"]
     weakest = own["contribution_change_pct"].idxmin()
     text = (
         f"Over 24 simulated weeks and {int(base['seeds'])} random demand paths, PricePilot changed "
-        f"contribution by <b>{base['contribution_change_pct']:+.1%}</b> against existing prices "
+        f"contribution by <b>{base['contribution_change_pct']:+.1%}</b> against existing pricing "
         f"(95% interval {base['ci_low']:+.1%} to {base['ci_high']:+.1%}), with units "
         f"{base['units_change_pct']:+.1%}. Its weakest test was "
         f"'{_escape(weakest.lower())}' at {own.loc[weakest, 'contribution_change_pct']:+.1%}. "
@@ -256,7 +256,7 @@ def _simulation(store: Store) -> list[Flowable]:
             "shows the best simple rule in each."
         )
     simple = summary[
-        ~summary["strategy"].isin(["Existing prices", "Perfect information", "PricePilot"])
+        ~summary["strategy"].isin(["Existing pricing", "Perfect information", "PricePilot"])
     ]
     rivals = simple.loc[simple.groupby("scenario")["contribution_change_pct"].idxmax()]
     rivals = rivals.set_index("scenario")
@@ -358,10 +358,11 @@ def build_executive_report(store: Store) -> bytes:
         Paragraph("Method and limits", HEADING),
         Paragraph(
             "Recommendations maximize expected contribution less a penalty for uncertainty. Moves "
-            "are capped at 10%, prices stay near last year's range, and total units may not fall "
-            "more than 3%. Nothing changes until a person approves it. The simulator and the "
-            "models share a similar demand shape, which favors the models, so real gains should "
-            "be expected to be smaller. A controlled price test should come before any rollout.",
+            "are capped at 10%, prices stay near last year's range unless cost has risen, and "
+            "total units stay within 3% of what usual margins would sell. Nothing changes until a "
+            "person approves it. The simulator and the models share a similar demand shape, which "
+            "favors the models, so real gains should be expected to be smaller. A controlled "
+            "price test should come before any rollout.",
             BODY,
         ),
     ]

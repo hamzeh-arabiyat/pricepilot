@@ -58,6 +58,20 @@ def add_future_weeks(panel: pd.DataFrame, weeks: int = HORIZON) -> pd.DataFrame:
     return out.sort_values(["product_id", "region_id", "week_start"], ignore_index=True)
 
 
+def as_forecast(rows: pd.DataFrame) -> pd.DataFrame:
+    """Rows as a live forecast would see them: the price of four weeks ago held, no promotion.
+
+    Scoring with the prices that were really charged would leak, because management changes
+    prices in response to demand that a forecast cannot know.
+    """
+    recent_price = rows["log_price"] - rows["price_vs_recent"]
+    return rows.assign(
+        log_list_price=rows["held_log_price"],
+        price_vs_recent=rows["held_log_price"] - recent_price,
+        promo_discount_pct=0.0,
+    )
+
+
 def build_features(panel: pd.DataFrame) -> pd.DataFrame:
     """Add model features to a prepared panel (one row per product, region and week)."""
     frame = panel.sort_values(["product_id", "region_id", "week_start"], ignore_index=True)
@@ -94,6 +108,8 @@ def build_features(panel: pd.DataFrame) -> pd.DataFrame:
 
     recent_price = rolling(frame["log_price"].groupby(keys).shift(HORIZON), 13)
     frame["price_vs_recent"] = frame["log_price"] - recent_price
+    held = frame["log_list_price"].groupby(keys).shift(HORIZON)
+    frame["held_log_price"] = held.fillna(frame["log_list_price"])
     week = frame["week_start"].dt.isocalendar().week.astype(float)
     for k in (1, 2):
         frame[f"season_sin_{k}"] = np.sin(2 * np.pi * k * week / 52.18)

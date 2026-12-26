@@ -40,7 +40,7 @@ REQUIRED_COLUMNS = (
     "max_observed_price",
 )
 CANDIDATES_PER_PRODUCT = 41
-ENGINE_VERSION = 2  # raise when the logic changes, so stored batches are not reused
+ENGINE_VERSION = 3  # raise when the logic changes, so stored batches are not reused
 TARGET_WEEKS_OF_SUPPLY = 13
 EXCESS_STOCK_CHARGE = 0.10  # value lost per unit of excess stock carried, as a share of cost
 MATERIAL_MOVE = 0.01
@@ -82,6 +82,13 @@ def price_bounds(products: pd.DataFrame, policy: PricingPolicy) -> PriceBounds:
         floors["competitor discount limit"] = competitor * (1 - policy.max_discount_to_competitors)
     if policy.max_premium_to_competitors is not None:
         ceilings["competitor premium limit"] = competitor * (1 + policy.max_premium_to_competitors)
+
+    # Passing cost through is not an experiment: past prices and rivals may never keep a product
+    # below the price that restores its usual margin. The change limit still applies.
+    usual = np.nan_to_num(optional("reference_price"), nan=-np.inf)
+    for rule in ("observed price range", "competitor premium limit"):
+        if rule in ceilings:
+            ceilings[rule] = np.maximum(ceilings[rule], usual)
 
     # The competitor band is a target, not a wall: a product already outside it may stay put or
     # move towards it, but is never forced to jump further than the change limits allow.
@@ -159,8 +166,8 @@ def optimize_prices(
     Args:
         products: One row per product with ``REQUIRED_COLUMNS``. ``base_units`` is the demand
             forecast over the policy horizon at ``current_price``. Optional columns:
-            ``price_floor``, ``price_ceiling``, ``reference_price`` (anchor for the volume floor)
-            and ``data_quality_flag`` (text, blank when fine).
+            ``price_floor``, ``price_ceiling``, ``reference_price`` (the price that earns the
+            product's usual margin at today's cost) and ``data_quality_flag`` (blank when fine).
         policy: Guardrails and objective.
 
     Returns:
@@ -323,8 +330,9 @@ def _minimum_units(
 ) -> float | None:
     """Portfolio volume floor in units.
 
-    With a ``reference_price`` column the floor is anchored to demand at that price. Without an
-    anchor, repeated runs could each give up a permitted 3% and drift far below the floor.
+    With a ``reference_price`` column the floor is anchored to demand at that price: the volume
+    the business would have at its usual margins. Without an anchor, repeated runs could each
+    give up a permitted 3% and drift, and a cost increase could never be passed on.
     """
     if policy.min_portfolio_volume is None:
         return None

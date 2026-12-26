@@ -6,7 +6,7 @@ import pytest
 
 from pricepilot.simulation.backtest import worker_pool
 from pricepilot.simulation.export import next_competitor_feed, observable_tables
-from pricepilot.simulation.market import expected_demand, simulate_market
+from pricepilot.simulation.market import expected_demand, management_price, simulate_market
 from pricepilot.simulation.parameters import SimulationConfig
 from pricepilot.simulation.transactions import _break_into_lines
 
@@ -120,3 +120,16 @@ def test_prices_suit_the_part_and_not_only_the_category() -> None:
     assert typical["Coolant 1gal"] < 40 < 90 < typical["Radiator"]
     assert typical["Spark Plug Set"] < 80 < typical["Timing Belt Kit"]
     assert typical["Oil Filter"] < typical["Transmission Filter Kit"]
+
+
+def test_management_rule_reproduces_its_own_history(market) -> None:
+    """The backtest re-runs this rule, so it must be the one that made the historical prices."""
+    price = market.list_price[:, 0]
+    for t in range(1, market.config.n_weeks):
+        rival_move = market.competitor_mean[:, t] / market.competitor_mean[:, 0]
+        target = management_price(
+            market.config, market.products, market.unit_cost[:, t], rival_move,
+            market.xi[:, t], market.price_noise[:, t],
+        )  # fmt: skip
+        price = np.where(market.price_review[:, t], target, price)
+        np.testing.assert_allclose(price, market.list_price[:, t])

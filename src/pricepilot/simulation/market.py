@@ -42,6 +42,8 @@ class Market:
     suppliers: pd.DataFrame
     unit_cost: np.ndarray  # P x T
     list_price: np.ndarray  # P x T
+    price_review: np.ndarray  # P x T bool, weeks in which management revisits a price
+    price_noise: np.ndarray  # P x T, discretion in each management decision
     promo_discount: np.ndarray  # P x T
     promotions: pd.DataFrame
     promotion_products: pd.DataFrame
@@ -257,27 +259,40 @@ def _set_prices(
     competitor_mean: np.ndarray,
     xi: np.ndarray,
     rng: np.random.Generator,
-) -> np.ndarray:
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Management's historical pricing rule: sticky cost-plus with discretion.
 
     Prices are reviewed every 4-9 weeks. At a review they follow cost, partly follow
     competitors, and lean on the demand shock management can see (the endogeneity channel).
+    Returns prices, review weeks and the random part of each decision.
     """
     n, t_max = unit_cost.shape
     cadence, offset = rng.integers(4, 10, n), rng.integers(0, 9, n)
-    markup = products["markup"].to_numpy()
+    noise = np.zeros((n, t_max))
+    noise[:, 1:] = rng.normal(0, cfg.price_noise_sd, (t_max - 1, n)).T
+    review = (np.arange(t_max)[None, :] + offset[:, None]) % cadence[:, None] == 0
     price = np.empty((n, t_max))
-    price[:, 0] = retail_round(unit_cost[:, 0] * (1 + markup))
+    price[:, 0] = retail_round(unit_cost[:, 0] * (1 + products["markup"].to_numpy()))
     for t in range(1, t_max):
-        target = (
-            unit_cost[:, t]
-            * (1 + markup)
-            * (competitor_mean[:, t] / competitor_mean[:, 0]) ** cfg.competitor_follow
-            * np.exp(cfg.price_on_shock * xi[:, t] + rng.normal(0, cfg.price_noise_sd, n))
-        )
-        review = (t + offset) % cadence == 0
-        price[:, t] = np.where(review, retail_round(target), price[:, t - 1])
-    return price
+        rival_move = competitor_mean[:, t] / competitor_mean[:, 0]
+        target = management_price(cfg, products, unit_cost[:, t], rival_move, xi[:, t], noise[:, t])
+        price[:, t] = np.where(review[:, t], target, price[:, t - 1])
+    return price, review, noise
+
+
+def management_price(
+    cfg: SimulationConfig,
+    products: pd.DataFrame,
+    unit_cost: np.ndarray,
+    rival_move: np.ndarray,
+    shock: np.ndarray,
+    noise: np.ndarray,
+) -> np.ndarray:
+    """The price management sets at a review, given what it sees in that week."""
+    follow = rival_move**cfg.competitor_follow
+    discretion = np.exp(cfg.price_on_shock * shock + noise)
+    markup = products["markup"].to_numpy()
+    return retail_round(unit_cost * (1 + markup) * follow * discretion)
 
 
 def _demand_base(
@@ -393,7 +408,9 @@ def simulate_market(cfg: SimulationConfig) -> Market:
     competitor_mean = np.nanmean(competitor_price, axis=0)
     discount, promotions, promotion_products = _simulate_promotions(cfg, products, weeks, rngs[3])
     xi = _ar1(rngs[4], (len(products), cfg.n_weeks), cfg.shock_persistence, cfg.shock_sd)
-    list_price = _set_prices(cfg, products, unit_cost, competitor_mean, xi, rngs[5])
+    list_price, price_review, price_noise = _set_prices(
+        cfg, products, unit_cost, competitor_mean, xi, rngs[5]
+    )
     log_base, demand_events = _demand_base(cfg, products, weeks, rngs[6])
 
     launched = np.arange(cfg.n_weeks)[None, :] >= products["launch_week"].to_numpy()[:, None]
@@ -423,6 +440,8 @@ def simulate_market(cfg: SimulationConfig) -> Market:
         suppliers=suppliers,
         unit_cost=unit_cost,
         list_price=list_price,
+        price_review=price_review,
+        price_noise=price_noise,
         promo_discount=discount,
         promotions=promotions,
         promotion_products=promotion_products,

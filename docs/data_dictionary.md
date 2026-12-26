@@ -21,7 +21,7 @@ All data is synthetic. Money is in US dollars, weeks start on Monday, and percen
 | Discount effectiveness | Contribution during a promotion - contribution expected from nearby normal weeks |
 | Own-price elasticity | % change in units / % change in price |
 | Price effect on revenue | (new price - old price) x new units |
-| Volume effect on revenue | (total new units - total old units) x old average price |
+| Volume effect on revenue | Old revenue x growth in total company units, over products sold in both periods |
 | Mix effect on revenue | What is left for continuing products after price and volume |
 | WAPE | Sum of absolute errors / sum of actual units |
 | Forecast bias | Sum of (forecast - actual) / sum of actual units |

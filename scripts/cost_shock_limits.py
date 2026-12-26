@@ -1,8 +1,8 @@
-"""Find out which limits hold PricePilot back when supplier costs jump.
+"""Find out what holds PricePilot back when supplier costs jump.
 
-Cost-plus earns more than PricePilot in the "Supplier costs +15%" scenario. This script removes
-PricePilot's limits one at a time to show how much of the gap each explains. It needs a built
-database and takes about two minutes at full scale.
+Simple cost pass-through earns more than PricePilot in the "Supplier costs +15%" scenario. This
+script changes one policy at a time to show how much of the gap each explains. It needs a built
+database and takes about a minute at full scale.
 
     python scripts/cost_shock_limits.py
 """
@@ -16,7 +16,6 @@ import pandas as pd
 from pricepilot.config import get_settings
 from pricepilot.database.connection import get_engine
 from pricepilot.econometrics.panel import load_panel
-from pricepilot.optimization import PricingPolicy
 from pricepilot.services.store import PostgresStore
 from pricepilot.simulation.backtest import (
     Scenario,
@@ -28,18 +27,13 @@ from pricepilot.simulation.truth import load_truth
 
 OUTPUT = Path("docs/results/cost_shock_limits.csv")
 COST_SHOCK = 1.15
-UNLIMITED = 5.0  # wide enough never to bind within the 10% change limit
-CASES: tuple[tuple[str, str, PricingPolicy], ...] = (
-    ("Default limits", "starting prices", PricingPolicy()),
-    ("No volume floor", "off", PricingPolicy()),
-    ("Also no past-price range", "off", PricingPolicy(price_support_margin=UNLIMITED)),
-    (
-        "Also no competitor premium limit",
-        "off",
-        PricingPolicy(price_support_margin=UNLIMITED, max_premium_to_competitors=None),
-    ),
+CASES: tuple[tuple[str, str, bool], ...] = (
+    ("Volume floor at starting prices", "starting prices", False),
+    ("Default: volume floor at usual margins", "usual margin", False),
+    ("Default, and reviewers restore usual margins", "usual margin", True),
+    ("Also no volume floor", "off", True),
 )
-STRATEGIES = ("Existing prices", "Cost-plus", "PricePilot", "Perfect information")
+STRATEGIES = ("Existing pricing", "Cost-plus", "PricePilot", "Perfect information")
 
 
 def main() -> None:
@@ -51,13 +45,18 @@ def main() -> None:
         load_panel(engine), market, realization["price_realization"], workers=6
     )
     tables = []
-    for label, floor, policy in CASES:
-        scenario = Scenario("Cost shock", cost_factor=COST_SHOCK, volume_floor=floor)
-        runs = run_backtest(
-            environment, [scenario], policy, scenario_seeds=8, strategies=STRATEGIES, workers=6
+    for label, floor, reviewed in CASES:
+        scenario = Scenario(
+            "Cost shock",
+            cost_factor=COST_SHOCK,
+            volume_floor=floor,
+            reviewers_restore_margin=reviewed,
         )
-        tables.append(summarize_backtest(runs).assign(limits=label))
-    columns = ["limits", "strategy", "contribution_change_pct", "units_change_pct"]
+        runs = run_backtest(
+            environment, [scenario], scenario_seeds=8, strategies=STRATEGIES, workers=6
+        )
+        tables.append(summarize_backtest(runs).assign(policy=label))
+    columns = ["policy", "strategy", "contribution_change_pct", "units_change_pct"]
     result = pd.concat(tables)[columns]
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     result.to_csv(OUTPUT, index=False, float_format="%.5f", lineterminator="\n")

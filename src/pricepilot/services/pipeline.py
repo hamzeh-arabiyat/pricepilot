@@ -93,7 +93,8 @@ def evaluate(engine: Engine, settings: Settings, quick: bool = False) -> pd.Data
             panel["week_start"].max(),
             metrics,
         )
-        upsert(connection, "strategy_results", runs.assign(model_run_id=run_id))
+        stored = runs.drop(columns="price_changes").assign(model_run_id=run_id)
+        upsert(connection, "strategy_results", stored)
     return summary
 
 

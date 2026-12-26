@@ -42,6 +42,12 @@ class RecommendationFilter(ToolInput):
     limit: int = Field(8, ge=1, le=20, description="Products to list, largest impact first")
 
 
+class MarginFilter(ToolInput):
+    category: str | None = Field(None, description="Exact category name, or null for all")
+    order: Literal["lowest", "highest"] = Field("lowest", description="Which end to list")
+    limit: int = Field(8, ge=1, le=20, description="Products to list")
+
+
 class ProductLookup(ToolInput):
     sku: str = Field(max_length=20, description="Stock keeping unit, for example BRK-0012")
 
@@ -119,6 +125,22 @@ def margin_drivers(store: Store, _: NoInput) -> dict:
         "revenue_drivers": json_safe(
             store.load("price_volume_mix").drop(columns="category_name").sum().to_dict()
         ),
+    }
+
+
+def product_margins(store: Store, args: MarginFilter) -> dict:
+    """Products that earned the lowest or highest gross margin over the last 13 weeks."""
+    sold = _in_category(store.load("product_snapshot"), args.category)
+    sold = sold[sold["revenue_13w"] > 0]
+    sold = sold.assign(gross_margin_pct=sold["gross_profit_13w"] / sold["revenue_13w"])
+    columns = ["sku", "product_name", "category_name", "list_price", "unit_cost",
+               "revenue_13w", "gross_margin_pct"]  # fmt: skip
+    ranked = sold.sort_values("gross_margin_pct", ascending=args.order == "lowest")
+    return {
+        "weeks": 13,
+        "order": args.order,
+        "products_sold": len(sold),
+        "products": _rows(ranked, columns, args.limit),
     }
 
 
@@ -325,6 +347,12 @@ TOOLS: dict[str, Tool] = {
         "Why gross margin changed in the latest four weeks against the four before: price, cost "
         "and mix effects in percentage points, in total and by category. Also why revenue changed "
         "against last year: price, volume, mix and new-product effects in dollars.",
+    ),
+    "product_margins": Tool(
+        product_margins,
+        MarginFilter,
+        "Products with the lowest or highest gross margin over the last 13 weeks, in total or by "
+        "category.",
     ),
     "price_recommendations": Tool(
         price_recommendations,

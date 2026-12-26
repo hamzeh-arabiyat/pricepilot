@@ -77,6 +77,7 @@ def apply_shocks(inputs: pd.DataFrame, request: ScenarioRequest) -> pd.DataFrame
     competitor_effect = (1 + request.competitor_change) ** inputs["cross_elasticity"]
     return inputs.assign(
         unit_cost=inputs["unit_cost"] * (1 + request.cost_change),
+        reference_price=inputs["reference_price"] * (1 + request.cost_change),
         competitor_avg_price=inputs["competitor_avg_price"] * (1 + request.competitor_change),
         base_units=inputs["base_units"] * (1 + request.demand_change) * competitor_effect,
         available_units=inputs["available_units"] * (1 + request.inventory_change),

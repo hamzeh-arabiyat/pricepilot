@@ -3,6 +3,9 @@
 At each decision date, models are re-estimated on data available up to that date. Every strategy
 then faces the same future: identical demand shocks, customer randomness, costs, competitor
 prices and replenishment rules. Differences between strategies come only from price.
+
+The reference strategy is not a frozen price list. Management keeps applying its own rule, so it
+reacts to the same costs, rivals and demand as everyone else.
 """
 
 from __future__ import annotations
@@ -19,12 +22,16 @@ from scipy import special, stats
 from threadpoolctl import threadpool_limits
 
 from pricepilot.econometrics.elasticity import estimate_elasticities
-from pricepilot.forecasting.features import build_features
+from pricepilot.forecasting.features import as_forecast, build_features
 from pricepilot.forecasting.models import CANDIDATES
 from pricepilot.forecasting.training import forecast_next_weeks, relative_error_by_volume
 from pricepilot.optimization import PricingPolicy
-from pricepilot.optimization.inputs import available_supply, demand_error_for
-from pricepilot.simulation.market import Market
+from pricepilot.optimization.inputs import (
+    available_supply,
+    demand_error_for,
+    usual_margin_price,
+)
+from pricepilot.simulation.market import Market, management_price
 from pricepilot.simulation.strategies import EXISTING, PERFECT, STRATEGIES, Decision
 
 logger = logging.getLogger(__name__)
@@ -58,9 +65,10 @@ class Scenario:
     elasticity_belief_factor: float = 1.0
     demand_form: str = "constant elasticity"
     competitor_reaction: float = 0.0  # share of our price moves that rivals copy
-    # Policy check: "starting prices" measures the volume floor against the day PricePilot
-    # took over, "each cycle" against the latest prices, "off" removes it.
-    volume_floor: str = "starting prices"
+    # Policy checks. The volume floor is measured at "usual margin" prices as in production, at
+    # the "starting prices" of the window, or is "off".
+    volume_floor: str = "usual margin"
+    reviewers_restore_margin: bool = False  # otherwise items in manual review keep their price
 
 
 SCENARIOS: tuple[Scenario, ...] = (
@@ -78,9 +86,9 @@ ROBUSTNESS: tuple[Scenario, ...] = (
     Scenario("True demand is linear", demand_form="linear"),
     Scenario("True demand is kinked at rivals' price", demand_form="kinked"),
     Scenario("Rivals copy half of our moves", competitor_reaction=0.5),
-    Scenario("Volume floor reset each cycle", volume_floor="each cycle"),
+    Scenario("Volume floor at starting prices", volume_floor="starting prices"),
     Scenario("No volume floor", volume_floor="off"),
-    Scenario("Costs +15%, no volume floor", cost_factor=1.15, volume_floor="off"),
+    Scenario("Costs +15%, reviews done", cost_factor=1.15, reviewers_restore_margin=True),
 )
 SEASONAL_CATEGORIES = (4, 6, 9, 10)  # batteries, motorcycle, tires, cooling
 
@@ -136,7 +144,7 @@ def _fit_cycle_models(
     early, late = data[data["week_start"] < cutoff], data[data["week_start"] >= cutoff]
     make = CANDIDATES[model_name]
     check = make().fit(early, early["units"].to_numpy(dtype=float))
-    error = relative_error_by_volume(late.assign(prediction=check.predict(late)))
+    error = relative_error_by_volume(late.assign(prediction=check.predict(as_forecast(late))))
     model = make().fit(data, data["units"].to_numpy(dtype=float))
 
     ids = market.products["product_id"]
@@ -180,7 +188,6 @@ def build_environment(
     prices = before.drop_duplicates(["product_id", "week_start"])
     net = prices["list_price"] * (1 - prices["promo_discount_pct"])
     margin = 1 - prices["unit_cost"] / prices["list_price"]
-    by_category = margin.groupby(prices["category_id"]).median()
     ids = market.products["product_id"]
     recent = prices["week_start"] >= market.weeks[start - 52]
     price_range = pd.DataFrame(
@@ -202,10 +209,10 @@ def build_environment(
     )
     history = pd.DataFrame(
         {
-            "category_margin": products["category_id"].map(by_category),
+            "usual_margin": margin[recent].groupby(prices["product_id"]).median().reindex(ids),
             "company_margin": float(margin.median()),
         }
-    )
+    ).reset_index(drop=True)
     return Environment(
         market=market,
         products=products,
@@ -269,22 +276,29 @@ def simulate_strategy(
     variable_cost = env.products["variable_cost"].to_numpy()
 
     totals = dict.fromkeys(("revenue", "contribution", "gross_profit", "units"), 0.0)
+    price_changes = 0
     supply, stockouts, cells = on_hand.sum(), 0, 0
     for t in range(WINDOW):
         week = start + t
         cost = market.unit_cost[:, week] * scenario.cost_factor
         rival = market.competitor_mean[:, week] * scenario.competitor_factor
         rival = rival * (price / start_price) ** scenario.competitor_reaction
+        before, seen = price, xi
+        xi = cfg.shock_persistence * xi + innovations[:, t]
         if strategy == EXISTING:
-            price = market.list_price[:, week].copy()
+            target = management_price(
+                cfg, market.products, cost, rival / market.competitor_mean[:, 0],
+                xi, market.price_noise[:, week],
+            )  # fmt: skip
+            price = np.where(market.price_review[:, week], target, price)
         elif t % CYCLE_WEEKS == 0:
             decision = _decision(
                 env, scenario, policy, seed, t // CYCLE_WEEKS, price, on_hand,
-                pipeline[:, :, t:].sum(axis=2), cost, rival, previous_cost, xi, strategy,
+                pipeline[:, :, t:].sum(axis=2), cost, rival, previous_cost, seen, strategy,
             )  # fmt: skip
             price = STRATEGIES[strategy](decision)
             previous_cost = cost
-        xi = cfg.shock_persistence * xi + innovations[:, t]
+        price_changes += int((np.abs(price - before) > 1e-6).sum())
         promo = market.promo_discount[:, week]
         net_price = price * (1 - promo)
         log_mean = (
@@ -329,6 +343,7 @@ def simulate_strategy(
         **totals,
         "stockout_rate": stockouts / cells,
         "inventory_utilization": totals["units"] / supply,
+        "price_changes": price_changes,
     }
 
 
@@ -378,12 +393,13 @@ def _decision(
         )
     if scenario.volume_floor == "off":
         policy = policy.model_copy(update={"min_portfolio_volume": None})
+    usual_price = usual_margin_price(cost, env.history["usual_margin"].to_numpy())
     anchored = scenario.volume_floor == "starting prices"
     stock, orders = on_hand.sum(axis=1), on_order.sum(axis=1)
     lead = env.products["lead_time_weeks"] + scenario.extra_lead_weeks
     products = env.products.assign(
         current_price=price,
-        reference_price=market.list_price[:, env.start - 1] if anchored else price,
+        reference_price=market.list_price[:, env.start - 1] if anchored else usual_price,
         unit_cost=cost,
         price_realization=env.realization,
         competitor_avg_price=rival,
@@ -399,7 +415,14 @@ def _decision(
         min_observed_price=env.price_range["min_observed_price"],
         max_observed_price=env.price_range["max_observed_price"],
     )
-    return Decision(products, env.history, previous_cost, policy, seed * 100 + cycle)
+    return Decision(
+        products,
+        env.history,
+        previous_cost,
+        policy,
+        seed * 100 + cycle,
+        scenario.reviewers_restore_margin,
+    )
 
 
 _worker_env: Environment | None = None
@@ -463,6 +486,7 @@ def summarize_backtest(results: pd.DataFrame, reference: str = EXISTING) -> pd.D
                 "units": runs["units"].mean(),
                 "stockout_rate": runs["stockout_rate"].mean(),
                 "inventory_utilization": runs["inventory_utilization"].mean(),
+                "price_changes": runs["price_changes"].mean(),
                 "revenue_change_pct": (runs["revenue"] / ref["revenue"] - 1).mean(),
                 "units_change_pct": (runs["units"] / ref["units"] - 1).mean(),
                 "contribution_change_pct": lift.mean(),

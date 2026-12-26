@@ -17,7 +17,7 @@ from pricepilot.optimization import PricingPolicy, optimize_prices
 from pricepilot.optimization.engine import to_price_points
 from pricepilot.optimization.portfolio import InfeasiblePortfolioError
 
-EXISTING = "Existing prices"
+EXISTING = "Existing pricing"
 PRICEPILOT = "PricePilot"
 PERFECT = "Perfect information"
 
@@ -30,10 +30,11 @@ class Decision:
     """
 
     products: pd.DataFrame
-    history: pd.DataFrame  # typical gross margin per product, from the pre-evaluation period
+    history: pd.DataFrame  # usual gross margins, from the year before the evaluation
     previous_cost: np.ndarray
     policy: PricingPolicy
     seed: int
+    reviewers_restore_margin: bool = False  # otherwise reviewed items keep their price
 
 
 def _limit(target: np.ndarray, decision: Decision) -> np.ndarray:
@@ -48,8 +49,8 @@ def _limit(target: np.ndarray, decision: Decision) -> np.ndarray:
 
 
 def cost_plus(decision: Decision) -> np.ndarray:
-    """Mark up current cost by the category's customary margin."""
-    margin = decision.history["category_margin"].to_numpy()
+    """Mark up current cost by each product's own usual margin."""
+    margin = decision.history["usual_margin"].to_numpy()
     return _limit(decision.products["unit_cost"].to_numpy() / (1 - margin), decision)
 
 
@@ -76,7 +77,7 @@ def rule_based(decision: Decision) -> np.ndarray:
 
 
 def pricepilot(decision: Decision) -> np.ndarray:
-    """The production engine. Items flagged for manual review keep their current price."""
+    """The production engine. Items sent to manual review keep their price unless told otherwise."""
     try:
         result = optimize_prices(
             decision.products, decision.policy, n_draws=64, n_candidates=21, seed=decision.seed
@@ -84,7 +85,11 @@ def pricepilot(decision: Decision) -> np.ndarray:
     except InfeasiblePortfolioError:  # no price set restores the volume floor: hold everything
         return decision.products["current_price"].to_numpy(dtype=float)
     apply = result["action"].isin(["increase", "decrease"])
-    return np.where(apply, result["recommended_price"], result["current_price"])
+    price = np.where(apply, result["recommended_price"], result["current_price"])
+    if decision.reviewers_restore_margin:
+        usual = _limit(decision.products["reference_price"].to_numpy(dtype=float), decision)
+        price = np.where(result["action"] == "manual_review", usual, price)
+    return price
 
 
 STRATEGIES: dict[str, Callable[[Decision], np.ndarray]] = {

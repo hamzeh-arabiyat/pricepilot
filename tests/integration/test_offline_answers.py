@@ -25,6 +25,11 @@ QUESTIONS = [
     "How accurate is the forecast?",
     "Compare pricing strategies",
     "What if supplier costs rise 15%?",
+    "What if we cut brake pad prices by 5%?",
+    "Which products have the lowest margin?",
+    "Which tires have the highest margin?",
+    "How are batteries doing in the Midwest?",
+    "Which filter prices should we raise?",
 ]
 
 
@@ -84,3 +89,36 @@ def test_database_ledger_adds_up_todays_spend(trained) -> None:
     before = ledger.spent_today()
     ledger.record("claude-opus-5-6", "assistant_v1", Usage(cost_usd=0.25), "ok")
     assert ledger.spent_today() == pytest.approx(before + 0.25)
+
+
+def test_a_what_if_about_one_category_leaves_the_others_out(assistant, store) -> None:
+    """Regression: a question about brake pads was once applied to the whole catalogue."""
+    calls, _ = choose_plan("What if we cut brake pad prices by 5%?")
+    assert calls == [("run_scenario", {"price_change": -0.05, "category": "Brake Components"})]
+    snapshot = store.load("product_snapshot")
+    brakes = int((snapshot["category_name"] == "Brake Components").sum())
+    answer = assistant.ask("What if we cut brake pad prices by 5%?").answer
+    assert answer.headline.startswith("Brake Components: ")
+    assert f"Products included: {brakes:,}." in answer.key_points
+
+
+def test_margin_ranking_answers_the_question_asked(assistant, store) -> None:
+    sold = store.load("product_snapshot").query("revenue_13w > 0")
+    margin = (sold["gross_profit_13w"] / sold["revenue_13w"]).set_axis(sold["sku"])
+    assert (
+        margin.idxmin() in assistant.ask("Which products have the lowest margin?").answer.headline
+    )
+    assert margin.idxmax() in assistant.ask("Which products have the best margin?").answer.headline
+
+
+@pytest.mark.parametrize("question", ["What will revenue be in 2030?", "Sales for next year?"])
+def test_other_periods_are_declined(assistant, question: str) -> None:
+    result = assistant.ask(question)
+    assert "no figures for other periods" in result.answer.headline
+    assert "$" not in result.answer.text()
+
+
+def test_regional_questions_say_the_answer_is_not_regional(assistant) -> None:
+    answer = assistant.ask("How are batteries doing in the Midwest?").answer
+    assert answer.headline.startswith("Batteries")
+    assert "cannot split answers by region" in answer.risks[0]

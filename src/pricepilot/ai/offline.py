@@ -9,18 +9,40 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
+from functools import partial
 
 from pricepilot.ai.schemas import AssistantAnswer, WeeklyReport
 from pricepilot.ai.tools import call_tool
 from pricepilot.services.store import Store
 
 Results = dict[str, dict]
+Compose = Callable[[Results], AssistantAnswer]
+Plan = tuple[list[tuple[str, dict]], Compose]
 
 SKU = re.compile(r"\b[A-Za-z]{3}-\d{4}\b")
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s?(?:%|percent)")
 _DOWN = re.compile(r"\b(cuts?|drops?|falls?|lower|decreases?|reduce|down|less)\b")
 _SCENARIO = re.compile(r"\b(what if|what happens|scenario|simulate|suppose|if (?:we|our|the))\b")
 
+_OTHER_PERIOD = re.compile(
+    r"\bwill\b.*\b20\d\d\b|\b(?:by|in|for|during) 20\d\d\b|\bnext (?:quarter|year)\b"
+)
+_REGION = re.compile(r"\b(midwest|northeast|south|west|regions?|regional)\b")
+_PRODUCT_MARGINS = re.compile(r"\b(lowest|highest|worst|best|thinnest|low|high)\b.*\bmargins?\b")
+_HIGH = re.compile(r"\b(highest|best|high)\b")
+# Words that point to a category. First match wins: "oil filter" is a filter, "engine oil" is oil.
+CATEGORY_WORDS: tuple[tuple[str, str], ...] = (
+    ("Filters", r"filters?"),
+    ("Oil & Lubricants", r"oils?|lubricants?"),
+    ("Brake Components", r"brakes?|rotors?|calipers?"),
+    ("Batteries", r"batter(?:y|ies)"),
+    ("Tires", r"tires?"),
+    ("Cooling Systems", r"cooling|radiators?|coolant"),
+    ("Suspension", r"suspension|struts?|shocks|shock absorbers?"),
+    ("Electrical Components", r"electrical|alternators?|starters?"),
+    ("Engine Components", r"engine (?:parts?|components?)|spark plugs?"),
+    ("Motorcycle Accessories", r"motorcycles?"),
+)
 # First match wins, so specific topics come before general ones.
 TOPICS: tuple[tuple[str, str], ...] = (
     ("strategies", r"strateg|backtest|cost-plus|compare.*(pricing|approach)"),
@@ -236,6 +258,44 @@ def _categories(r: Results) -> AssistantAnswer:
     )
 
 
+def _one_category(category: str, r: Results) -> AssistantAnswer:
+    rows = r["category_performance"]["categories"]
+    row = next((c for c in rows if c["category_name"] == category), None)
+    if row is None:
+        return _out_of_scope(f"There are no sales for {category} in the last 13 weeks.")
+    return AssistantAnswer(
+        headline=f"{category} earned {money(row['revenue'])} of revenue over the last 13 weeks, "
+        f"{pct(row['revenue_yoy'], True)} on last year.",
+        summary=f"Contribution was {money(row['contribution'])}, or "
+        f"{pct(row['contribution_share'])} of the company total. Gross margin was "
+        f"{pct(row['gross_margin_pct'])}.",
+        key_points=[],
+        risks=[],
+        next_steps=["Open the Executive Overview page to compare categories."],
+    )
+
+
+def _product_margins(r: Results) -> AssistantAnswer:
+    data = r["product_margins"]
+    rows = data["products"]
+    if not rows:
+        return _out_of_scope("No products were sold in the last 13 weeks.")
+    first = rows[0]
+    return AssistantAnswer(
+        headline=f"{first['product_name']} ({first['sku']}) has the {data['order']} gross margin: "
+        f"{pct(first['gross_margin_pct'])}.",
+        summary="Margins are gross profit divided by invoiced revenue over the last 13 weeks, "
+        "after discounts and promotions.",
+        key_points=[
+            f"{p['product_name']} ({p['sku']}): {pct(p['gross_margin_pct'])} margin on "
+            f"{money(p['revenue_13w'])} of revenue."
+            for p in rows[:5]
+        ],
+        risks=["Products with few sales can show unusual margins."],
+        next_steps=["Ask about a SKU to see its price recommendation."],
+    )
+
+
 def _inventory(r: Results) -> AssistantAnswer:
     data = r["inventory_risks"]
     risk = data["status_counts"].get("At risk", 0)
@@ -290,14 +350,14 @@ def _strategies(r: Results) -> AssistantAnswer:
         )
     baseline = [x for x in data["results"] if x["scenario"] == "Baseline"]
     own = next(x for x in baseline if x["strategy"] == "PricePilot")
-    others = [x for x in baseline if x["strategy"] not in ("PricePilot", "Existing prices")]
+    others = [x for x in baseline if x["strategy"] not in ("PricePilot", "Existing pricing")]
     worst = min(
         (x for x in data["results"] if x["strategy"] == "PricePilot"),
         key=lambda x: x["contribution_change_pct"],
     )
     return AssistantAnswer(
         headline="In simulation, PricePilot changed contribution by "
-        f"{pct(own['contribution_change_pct'], True)} against existing prices (95% interval "
+        f"{pct(own['contribution_change_pct'], True)} against existing pricing (95% interval "
         f"{pct(own['ci_low'], True)} to {pct(own['ci_high'], True)}).",
         summary="These are simulated results on synthetic data, not real business results. Units "
         f"changed by {pct(own['units_change_pct'], True)}.",
@@ -353,7 +413,13 @@ def _scenario(r: Results) -> AssistantAnswer:
     )
 
 
-Plan = tuple[list[tuple[str, dict]], Callable[[Results], AssistantAnswer]]
+def _other_period(_: Results) -> AssistantAnswer:
+    return _out_of_scope(
+        "I can report the latest weeks and project the next four. I have no figures for other "
+        "periods."
+    )
+
+
 PLANS: dict[str, Plan] = {
     "overview": ([("business_overview", {}), ("price_recommendations", {})], _overview),
     "recommendations": ([("price_recommendations", {})], _recommendations),
@@ -385,19 +451,64 @@ def parse_scenario(question: str) -> dict[str, float] | None:
     return {shock: size} if 0 < abs(size) <= limit else None
 
 
+def find_category(question: str) -> str | None:
+    """Category named in a question, for example "brake pads" gives Brake Components."""
+    for category, words in CATEGORY_WORDS:
+        if re.search(rf"\b(?:{words})\b", question):
+            return category
+    return None
+
+
+def _scoped(category: str, compose: Compose, r: Results) -> AssistantAnswer:
+    """Say which products an answer covers, so a narrow question never gets a silent total."""
+    answer = compose(r)
+    note = f"This covers every product in {category}, not one type of part."
+    return answer.model_copy(
+        update={"headline": f"{category}: {answer.headline}", "risks": [note, *answer.risks]}
+    )
+
+
+def _all_regions(compose: Compose, r: Results) -> AssistantAnswer:
+    answer = compose(r)
+    note = "I cannot split answers by region, so these figures cover all regions."
+    return answer.model_copy(update={"risks": [note, *answer.risks]})
+
+
 def choose_plan(question: str) -> Plan | None:
     """Pick the functions to call and the template to fill, or None when out of scope."""
+    plan = _choose_topic(question)
+    if plan and _REGION.search(question.lower()):
+        calls, compose = plan
+        return calls, partial(_all_regions, compose)
+    return plan
+
+
+def _choose_topic(question: str) -> Plan | None:
     sku = SKU.search(question)
     if sku:
         return [("product_detail", {"sku": sku.group().upper()})], _product
     lowered = question.lower()
+    if _OTHER_PERIOD.search(lowered):
+        return [], _other_period
+    category = find_category(lowered)
+    scope = {"category": category} if category else {}
+
+    def scoped(compose: Compose) -> Compose:
+        return partial(_scoped, category, compose) if category else compose
+
     scenario = parse_scenario(lowered)
     if scenario:
-        return [("run_scenario", scenario)], _scenario
-    for topic, pattern in TOPICS:
-        if re.search(pattern, lowered):
-            return PLANS[topic]
-    return None
+        return [("run_scenario", scenario | scope)], scoped(_scenario)
+    if _PRODUCT_MARGINS.search(lowered) and "categor" not in lowered:
+        order = "highest" if _HIGH.search(lowered) else "lowest"
+        return [("product_margins", scope | {"order": order})], scoped(_product_margins)
+    topic = next((name for name, pattern in TOPICS if re.search(pattern, lowered)), None)
+    if category and topic in ("recommendations", "competitors"):
+        [(name, _)], compose = PLANS[topic]
+        return [(name, scope)], scoped(compose)
+    if category and topic in (None, "overview", "margin", "categories"):
+        return [("category_performance", {})], partial(_one_category, category)
+    return PLANS[topic] if topic else None
 
 
 def answer_offline(store: Store, question: str) -> tuple[AssistantAnswer, list[str]]:

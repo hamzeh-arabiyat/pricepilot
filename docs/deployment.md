@@ -82,6 +82,8 @@ All settings are environment variables. `.env.example` lists the common ones.
 2. In `.env`, set `ANTHROPIC_API_KEY` and `PRICEPILOT_AI_ENABLED=true`.
 3. Restart the app. The assistant page then shows live mode, and answers show their token use and cost.
 
+This path is tested with recorded responses, not yet with the paid API, so check the first answers yourself.
+
 Calls cost money. The default model costs $4 per million input tokens and $20 per million output tokens, and requires 30-day data retention on the Anthropic account.
 
 ## Before running this for a real company

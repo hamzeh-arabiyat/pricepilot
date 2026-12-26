@@ -1,17 +1,17 @@
-limits,strategy,contribution_change_pct,units_change_pct
-Default limits,Existing prices,0.00000,0.00000
-Default limits,Cost-plus,0.20440,-0.24616
-Default limits,PricePilot,0.04604,0.04400
-Default limits,Perfect information,0.06636,0.04588
-No volume floor,Existing prices,0.00000,0.00000
-No volume floor,Cost-plus,0.20440,-0.24616
-No volume floor,PricePilot,0.08715,-0.09055
-No volume floor,Perfect information,0.10793,-0.10510
-Also no past-price range,Existing prices,0.00000,0.00000
-Also no past-price range,Cost-plus,0.20440,-0.24616
-Also no past-price range,PricePilot,0.13282,-0.14835
-Also no past-price range,Perfect information,0.16199,-0.17297
-Also no competitor premium limit,Existing prices,0.00000,0.00000
-Also no competitor premium limit,Cost-plus,0.20440,-0.24616
-Also no competitor premium limit,PricePilot,0.19067,-0.25866
-Also no competitor premium limit,Perfect information,0.24107,-0.29723
+policy,strategy,contribution_change_pct,units_change_pct
+Volume floor at starting prices,Existing pricing,0.00000,0.00000
+Volume floor at starting prices,Cost-plus,0.01238,-0.00256
+Volume floor at starting prices,PricePilot,-0.12432,0.43496
+Volume floor at starting prices,Perfect information,-0.10719,0.43752
+Default: volume floor at usual margins,Existing pricing,0.00000,0.00000
+Default: volume floor at usual margins,Cost-plus,0.01238,-0.00256
+Default: volume floor at usual margins,PricePilot,-0.03860,0.13171
+Default: volume floor at usual margins,Perfect information,-0.01168,0.09852
+"Default, and reviewers restore usual margins",Existing pricing,0.00000,0.00000
+"Default, and reviewers restore usual margins",Cost-plus,0.01238,-0.00256
+"Default, and reviewers restore usual margins",PricePilot,0.01420,0.01641
+"Default, and reviewers restore usual margins",Perfect information,0.01810,0.02505
+Also no volume floor,Existing pricing,0.00000,0.00000
+Also no volume floor,Cost-plus,0.01238,-0.00256
+Also no volume floor,PricePilot,0.01420,0.01641
+Also no volume floor,Perfect information,0.01810,0.02505

@@ -50,6 +50,7 @@ class PricingPolicy(BaseModel):
         0.97,
         gt=0,
         le=1.5,
-        description="Floor on total units relative to current prices. Profit alone would trade "
+        description="Floor on total units, as a share of the units expected at each product's "
+        "usual margin and today's cost. Profit alone would trade "
         "away far more volume than most distributors accept; None removes the floor.",
     )

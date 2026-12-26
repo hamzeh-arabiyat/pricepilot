@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from pricepilot.optimization import Objective, PricingPolicy, optimize_prices
 from pricepilot.optimization.demand_response import draw_parameters, expected_units
-from pricepilot.optimization.engine import to_price_points
+from pricepilot.optimization.engine import price_bounds, to_price_points
 from pricepilot.optimization.inputs import available_supply, data_quality_flags, demand_error_for
 from pricepilot.optimization.portfolio import InfeasiblePortfolioError, select_portfolio
 
@@ -286,3 +286,33 @@ def test_input_helpers() -> None:
         "too few competitor prices",
         "almost no recent sales",
     ]
+
+
+def cost_shock(inputs: pd.DataFrame, factor: float = 1.10) -> pd.DataFrame:
+    """Costs jump; the reference price is the one that restores the old margin."""
+    return inputs.assign(
+        unit_cost=inputs["unit_cost"] * factor,
+        reference_price=inputs["current_price"] * factor,
+        max_observed_price=inputs["current_price"],
+        competitor_avg_price=inputs["current_price"] / 1.2,
+    )
+
+
+def test_a_cost_increase_can_be_passed_on(optimizer_inputs) -> None:
+    """Regression: last year's prices, rivals and the volume floor once blocked pass-through."""
+    shocked = cost_shock(optimizer_inputs)
+    policy = PricingPolicy(price_support_margin=0.0, min_probability_of_gain=0.5)
+    blocked = price_bounds(shocked.drop(columns="reference_price"), policy)
+    free = price_bounds(shocked, policy)
+    assert (blocked.high < shocked["reference_price"] * 0.95).all()
+    assert (free.high >= shocked["reference_price"] - 1e-9).all()
+    current = shocked["current_price"].to_numpy()
+    assert (free.high <= current * (1 + policy.max_increase) + 1e-9).all()
+
+
+def test_restoring_the_margin_never_overrides_a_product_ceiling(optimizer_inputs) -> None:
+    ceiling = optimizer_inputs["current_price"] * 1.02
+    bounds = price_bounds(
+        cost_shock(optimizer_inputs).assign(price_ceiling=ceiling), PricingPolicy()
+    )
+    assert (bounds.high <= ceiling + 1e-9).all()
