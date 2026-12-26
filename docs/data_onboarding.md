@@ -65,7 +65,7 @@ Every import is kept. Restoring one brings back its data completely. Product num
 
 ## Limits
 
-- Up to 5 million rows and 500 MB per file
+- Up to 5 million rows and 500 MB per file on the command line, 200 MB in the dashboard
 - One currency
 - Units must be single pieces, not boxes
 - Customer names are not needed. Use codes

@@ -6,7 +6,11 @@ from pricepilot.ai.assistant import Assistant
 from pricepilot.ai.grounding import unsupported_numbers
 from pricepilot.ai.offline import choose_plan
 from pricepilot.ai.tools import call_tool
+from pricepilot.analytics.metrics import recommendation_totals
 from pricepilot.config import Settings
+from pricepilot.reporting.pdf import build_executive_report
+from pricepilot.services.recommendations import load_optimizer_inputs
+from pricepilot.services.scenarios import ScenarioRequest, simulate_scenario
 from pricepilot.services.store import SnapshotStore
 
 
@@ -39,3 +43,16 @@ def test_ground_truth_is_not_published(snapshot) -> None:
     names = {path.stem for path in snapshot.directory.iterdir()}
     assert not [name for name in names if "truth" in name]
     assert "true_elasticity" not in snapshot.load("elasticities").columns
+
+
+def test_executive_report_fits_on_two_pages(snapshot) -> None:
+    assert b"/Count 2 " in build_executive_report(snapshot)
+
+
+def test_scenario_without_shocks_equals_the_recommendations(snapshot) -> None:
+    result = simulate_scenario(load_optimizer_inputs(snapshot), ScenarioRequest())
+    totals = recommendation_totals(snapshot.load("recommendations"))
+    gain = result.reoptimized.contribution - result.scenario.contribution
+    assert gain == pytest.approx(totals["profit_impact"], abs=1)
+    units = result.reoptimized.units / result.scenario.units - 1
+    assert units == pytest.approx(totals["units_change_pct"], abs=1e-4)

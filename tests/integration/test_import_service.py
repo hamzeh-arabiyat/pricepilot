@@ -8,7 +8,14 @@ from pricepilot import cli
 from pricepilot.config import Settings
 from pricepilot.database.connection import migrate
 from pricepilot.database.queries import read_sql
-from pricepilot.onboarding.service import Company, ImportBlockedError, import_data, restore_import
+from pricepilot.onboarding.readers import UnreadableFileError, read_database
+from pricepilot.onboarding.service import (
+    Company,
+    ImportBlockedError,
+    import_data,
+    preview,
+    restore_import,
+)
 from pricepilot.services.pipeline import ForeignDatabaseError
 from pricepilot.services.recommendations import decide, generate_recommendations
 from pricepilot.services.store import PostgresStore
@@ -182,3 +189,27 @@ def test_the_command_line_checks_imports_and_restores(
 
     cli.main(["templates"])
     assert (settings.artifacts_dir / "import_template.xlsx").stat().st_size > 5_000
+
+
+def test_company_tables_in_postgresql_are_read_like_files(company, tmp_path, monkeypatch) -> None:
+    files = company_files()
+    with company.begin() as connection:
+        connection.execute(text("CREATE SCHEMA erp"))
+        for name, table in files.items():
+            dates = {c: table[c] for c in table if "date" in c.lower()}
+            formats = {c: "%d/%m/%Y" if "/" in v.iloc[0] else "%Y-%m-%d" for c, v in dates.items()}
+            typed = table.assign(
+                **{c: pd.to_datetime(v, format=formats[c]) for c, v in dates.items()}
+            )
+            typed.to_sql(name, connection, schema="erp", index=False)
+    url = company.url.render_as_string(hide_password=False)
+    found = read_database(url, "erp")
+    assert found.keys() == files.keys()
+    assert {k: len(v) for k, v in found.items()} == {k: len(v) for k, v in raw().items()}
+    assert preview(found, today=TODAY).readiness == preview(raw(), today=TODAY).readiness
+
+    with pytest.raises(UnreadableFileError, match="no table or view"):
+        read_database(url, "information_schema")
+    monkeypatch.setenv("ERP_URL", url)
+    monkeypatch.setattr(cli, "get_settings", lambda: Settings(_env_file=None, data_dir=tmp_path))
+    cli.main(["import", "--from-database", "ERP_URL", "--schema", "erp", "--check-only"])

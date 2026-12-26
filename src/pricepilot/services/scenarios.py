@@ -11,6 +11,7 @@ from pricepilot.optimization.demand_response import draw_parameters, expected_un
 from pricepilot.optimization.economics import unit_contribution
 from pricepilot.optimization.portfolio import InfeasiblePortfolioError
 
+DRAWS = 200
 LABELS = {
     "synthetic": "Modeled projection on synthetic data",
     "business": "Modeled projection on company data",
@@ -57,16 +58,26 @@ class ScenarioResult(BaseModel):
     floor_met: bool = True
 
 
-def _outcome(inputs: pd.DataFrame, price: np.ndarray) -> pd.DataFrame:
+def _outcome(inputs: pd.DataFrame, price: np.ndarray, repricing_cost: float) -> pd.DataFrame:
+    """Average result over the same random draws as the engine, so both report the same gain."""
     ratio = price / inputs["current_price"].to_numpy(dtype=float)
-    demand = expected_units(inputs["base_units"].to_numpy(), ratio, inputs["elasticity"].to_numpy())
-    units = np.fmin(demand, inputs["available_units"].to_numpy(dtype=float))
+    slopes, level = draw_parameters(
+        inputs["elasticity"].to_numpy(dtype=float),
+        inputs["std_error"].to_numpy(dtype=float),
+        inputs["demand_error"].to_numpy(dtype=float),
+        DRAWS,
+        seed=0,
+    )
+    base = inputs["base_units"].to_numpy(dtype=float)[:, None] * level
+    demand = expected_units(base, ratio[:, None], slopes)
+    units = np.fmin(demand, inputs["available_units"].to_numpy(dtype=float)[:, None]).mean(axis=1)
     net = price * inputs["price_realization"].to_numpy(dtype=float)
+    changed = np.abs(ratio - 1) > 1e-9
     return pd.DataFrame(
         {
             "units": units,
             "revenue": units * net,
-            "contribution": units * unit_contribution(inputs, net),
+            "contribution": units * unit_contribution(inputs, net) - repricing_cost * changed,
         }
     )
 
@@ -115,19 +126,21 @@ def simulate_scenario(
     policy = PricingPolicy(min_contribution_margin=request.min_contribution_margin)
     floor_met = True
     try:
-        best = optimize_prices(shocked, policy, n_draws=60, n_candidates=21)
+        best = optimize_prices(shocked, policy, n_draws=DRAWS)
     except InfeasiblePortfolioError:
         floor_met = False
         without = policy.model_copy(update={"min_portfolio_volume": None})
-        best = optimize_prices(shocked, without, n_draws=60, n_candidates=21)
+        best = optimize_prices(shocked, without, n_draws=DRAWS)
+    cost = policy.repricing_cost
+    today = selected["current_price"].to_numpy(dtype=float)
     actionable = best["action"].isin(["increase", "decrease"])
     optimized = np.where(actionable, best["recommended_price"], best["current_price"])
     return ScenarioResult(
         label=LABELS[origin],
         products=len(selected),
-        baseline=_totals(_outcome(selected, selected["current_price"].to_numpy(dtype=float))),
-        scenario=_totals(_outcome(shocked, entered)),
-        reoptimized=_totals(_outcome(shocked, optimized)),
+        baseline=_totals(_outcome(selected, today, cost)),
+        scenario=_totals(_outcome(shocked, entered, cost)),
+        reoptimized=_totals(_outcome(shocked, optimized, cost)),
         floor_met=floor_met,
     )
 

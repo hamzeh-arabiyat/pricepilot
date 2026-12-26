@@ -23,6 +23,10 @@ FEATURE_LABELS = {
     "category_id": "Category",
     "region_id": "Region",
     "brand_tier": "Brand tier",
+    "season_sin_1": "Season, spring against autumn",
+    "season_cos_1": "Season, winter against summer",
+    "season_sin_2": "Half-year cycle, part 1",
+    "season_cos_2": "Half-year cycle, part 2",
 }
 
 

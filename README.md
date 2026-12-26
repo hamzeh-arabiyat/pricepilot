@@ -150,28 +150,28 @@ curl "http://localhost:8000/recommendations?action=increase&limit=1"
 
 ```json
 {
-  "total": 44, "limit": 1, "offset": 0,
+  "total": 85, "limit": 1, "offset": 0,
   "items": [{
-    "sku": "BRK-0012", "action": "increase", "status": "pending",
-    "current_price": 103.99, "recommended_price": 113.99,
-    "elasticity": -2.06, "profit_impact": 521.88,
-    "profit_impact_low": 211.01, "profit_impact_high": 987.69,
+    "sku": "ELC-0049", "action": "increase", "status": "pending",
+    "current_price": 248.99, "recommended_price": 272.99,
+    "elasticity": -2.09, "breakeven_elasticity": -3.66,
+    "profit_impact": 1066.51, "profit_impact_low": 535.04, "profit_impact_high": 1724.77,
     "confidence": "high", "risk": "medium",
     "binding_constraints": ["maximum increase"]
   }]
 }
 ```
 
-The example is shortened and rounded. This one records an approval:
+The example is shortened and rounded. This one records an approval, with a shortened answer:
 
 ```bash
-curl -X POST http://localhost:8000/recommendations/12/approve \
+curl -X POST http://localhost:8000/recommendations/799/approve \
   -H "X-API-Key: $PRICEPILOT_API_KEY" -H "Content-Type: application/json" \
   -d '{"actor": "pricing.manager", "note": "Agreed in weekly review"}'
 ```
 
 ```json
-{"recommendation_id": 12, "status": "approved", "actor": "pricing.manager", "note": "Agreed in weekly review"}
+{"recommendation_id": 799, "status": "approved", "actor": "pricing.manager", "approved_price": 272.99}
 ```
 
 Errors always have the same shape: `{"error": {"code", "message", "request_id", "details"}}`.
@@ -180,7 +180,7 @@ Errors always have the same shape: `{"error": {"code", "message", "request_id", 
 | --- | --- |
 | Data | `GET /health`, `/products`, `/products/{product_id}` |
 | Analytics | `GET /analytics/overview`, `/analytics/competitors`, `/analytics/elasticity`, `/forecasts` |
-| Pricing | `GET /recommendations`, `POST /recommendations/generate`, `/recommendations/{id}/approve`, `/recommendations/{id}/reject`, `/scenarios/simulate` |
+| Pricing | `GET /recommendations`, `POST /recommendations/generate`, `/recommendations/{id}/approve`, `/recommendations/{id}/reject`, `/recommendations/decisions`, `GET /recommendations/approved`, `POST /scenarios/simulate` |
 | Assistant | `POST /assistant/query`, `GET /reports/weekly` |
 | Automation | `/workflows/*`, used by n8n |
 
@@ -194,7 +194,7 @@ Python 3.12, PostgreSQL 16, SQLAlchemy, Alembic, pandas, NumPy, SciPy, scikit-le
 
 ## Tests
 
-390 automated tests cover 97% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
+602 automated tests cover 96% of the core and API code. They include property tests for the optimizer, a comparison of the Poisson estimator with statsmodels, SQL reports recalculated in pandas, and integration tests against a real PostgreSQL server. CI requires at least 85% coverage.
 
 ```powershell
 .\scripts\tasks.ps1 test

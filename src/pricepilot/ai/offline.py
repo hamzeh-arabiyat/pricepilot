@@ -528,7 +528,7 @@ def _some_recommendations(chosen: dict[str, str], r: Results) -> AssistantAnswer
 
     return AssistantAnswer(
         headline=lead,
-        summary=f"The list shows {field} {label} only, largest projected gain first."
+        summary=f"The list is limited to {field} {label}, largest projected gain first."
         if count
         else "Nothing in the current batch matches.",
         key_points=[line(p) for p in data["products"][:5]],

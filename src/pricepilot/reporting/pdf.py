@@ -24,12 +24,7 @@ from reportlab.platypus import (
 
 from pricepilot.ai.offline import WEEKLY_CALLS, weekly_report
 from pricepilot.ai.tools import call_tool
-from pricepilot.analytics.metrics import (
-    EVIDENCE_NOTE,
-    overview,
-    recommendation_totals,
-    strategy_losses,
-)
+from pricepilot.analytics.metrics import overview, recommendation_totals
 from pricepilot.optimization.explanations import signed_dollars
 from pricepilot.services.store import Store, data_origin, latest_run, require_run
 
@@ -48,6 +43,7 @@ HEADING = ParagraphStyle(
     spaceBefore=9, spaceAfter=3,
 )  # fmt: skip
 CELL = ParagraphStyle("cell", parent=BODY, fontSize=8, leading=9.6)
+HIGHER_PRICES = "Cost-plus and 5% higher"
 FOOTERS = {
     "synthetic": "All data is synthetic. The company, products and competitors are fictional.",
     "business": "Confidential company data. Projections are model estimates, not results.",
@@ -72,7 +68,9 @@ def _frame(canvas: Canvas, document: SimpleDocTemplate) -> None:
     canvas.setFillColor(SLATE)
     canvas.setFont("Helvetica", 7.5)
     canvas.drawString(0.6 * inch, 0.36 * inch, document.footer)
-    canvas.drawRightString(width - 0.6 * inch, 0.36 * inch, f"Page {document.page} of 2")
+    canvas.drawRightString(
+        width - 0.6 * inch, 0.36 * inch, f"Page {document.page} of {document.total}"
+    )
     canvas.restoreState()
 
 
@@ -263,17 +261,23 @@ def _simulation(store: Store) -> list[Flowable]:
         f"'{_escape(weakest.lower())}' at {own.loc[weakest, 'contribution_change_pct']:+.1%}. "
         "Perfect information is the same engine given the true demand model."
     )
-    losses = strategy_losses(summary)
-    if len(losses):
-        text += (
-            f" A simpler rule earned more in {len(losses)} of {len(own)} conditions. The table "
-            "shows the best simple rule in each."
-        )
     simple = summary[
-        ~summary["strategy"].isin(["Existing pricing", "Perfect information", "PricePilot"])
+        ~summary["strategy"].isin(
+            ["Existing pricing", "Perfect information", "PricePilot", HIGHER_PRICES]
+        )
     ]
     rivals = simple.loc[simple.groupby("scenario")["contribution_change_pct"].idxmax()]
     rivals = rivals.set_index("scenario")
+    ahead = rivals["contribution_change_pct"] - own["contribution_change_pct"]
+    lost = (ahead > 0).sum()
+    higher = summary[summary["strategy"] == HIGHER_PRICES]["units_change_pct"]
+    if len(higher):
+        text += (
+            f" '{HIGHER_PRICES}' earns the most almost everywhere but gives up "
+            f"{-higher.max():.0%} to {-higher.min():.0%} of units, and simulated customers never "
+            "leave for good. The table leaves it out."
+        )
+    text += f" Another simpler strategy earned more in {lost} of {len(own)} conditions."
     names = [
         "Competitor prices -10%",
         "Supplier costs +15%",
@@ -282,10 +286,16 @@ def _simulation(store: Store) -> list[Flowable]:
         "Elasticities overstated 30%",
         "No volume floor",
     ]
+    names += [scenario for scenario in own.index if scenario not in names]
     rows = [
-        ["PricePilot by condition", "Contribution", "95% interval", "Units", "Best simple rule"]
+        [
+            "PricePilot by condition",
+            "Contribution",
+            "95% interval",
+            "Units",
+            "Best simpler strategy",
+        ]
     ]
-    names += [scenario for scenario in losses["scenario"] if scenario not in names]
     for name in [n for n in names if n in own.index]:
         r, rival = own.loc[name], rivals.loc[name]
         rows.append(
@@ -332,6 +342,11 @@ def _bullets(items: list[str]) -> list[Paragraph]:
 
 def build_executive_report(store: Store) -> bytes:
     """Render the report and return the PDF bytes."""
+    pages = _render(store, total=0)[1]  # a first pass counts the pages
+    return _render(store, total=pages)[0]
+
+
+def _render(store: Store, total: int) -> tuple[bytes, int]:
     results = {name: call_tool(store, name, {}) for name in WEEKLY_CALLS}
     text = weekly_report(results)
     week = pd.Timestamp(store.load("business_date")["last_week"].iloc[0])
@@ -346,6 +361,7 @@ def build_executive_report(store: Store) -> bytes:
         title="PricePilot Executive Pricing Report",
         author="PricePilot",
     )
+    document.total = total
     document.footer = FOOTERS[data_origin(store)]
     document.subtitle = f"Data through week of {week:%B %d, %Y}"
     story: list[Flowable] = [
@@ -363,11 +379,11 @@ def build_executive_report(store: Store) -> bytes:
         Paragraph(_escape(text.recommendations), BODY),
         Spacer(1, 5),
         _table(_recommendation_rows(store), [0.33, 0.09, 0.1, 0.09, 0.14, 0.17, 0.08]),
+        Paragraph("Evidence behind the recommendations", HEADING),
+        Paragraph(_evidence(store), BODY),
         PageBreak(),
         Paragraph("How the approach performs in simulation", HEADING),
         *_simulation(store),
-        Paragraph("Evidence behind the recommendations", HEADING),
-        Paragraph(_evidence(store), BODY),
         Paragraph("Risks", HEADING),
         *_bullets(text.risks),
         Paragraph("Decisions needed", HEADING),
@@ -376,14 +392,14 @@ def build_executive_report(store: Store) -> bytes:
         Paragraph(
             "Recommendations maximize expected contribution less a penalty for uncertainty. Moves "
             "are capped at 10%, prices stay near last year's range unless cost has risen, and "
-            "total units stay within 3% of what usual margins would sell. Nothing changes until a "
-            "person approves it. The simulator and the models share a similar demand shape, which "
-            f"favors the models. {EVIDENCE_NOTE}",
+            "total volume stays within 3% of what usual margins would sell. Nothing changes until "
+            "a person approves it. The simulator and the models share a similar demand shape. That "
+            "favors the models.",
             BODY,
         ),
     ]
     document.build(story, onFirstPage=_frame, onLaterPages=_frame)
-    return buffer.getvalue()
+    return buffer.getvalue(), document.page
 
 
 def write_executive_report(store: Store, path: Path) -> Path:

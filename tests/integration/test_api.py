@@ -263,3 +263,19 @@ def test_oversized_and_unstorable_input_is_refused(client) -> None:
     run = b'{"workflow_name":"w","execution_key":"k","status":"success","details":{"x":NaN}}'
     log = client.post("/workflows/log", content=run, headers=headers)
     assert [nul.status_code, nan.status_code, log.status_code] == [422, 422, 422]
+
+
+def test_bulk_decision_is_all_or_nothing_and_feeds_the_price_file(client) -> None:
+    ids = [row["recommendation_id"] for row in pending(client)[:2]]
+    body = {"recommendation_ids": ids, "approve": True, "actor": "bulk.tester"}
+    broken = body | {"recommendation_ids": [*ids, 99_999_999]}
+    assert client.post("/recommendations/decisions", json=body).status_code == 401
+    assert client.post("/recommendations/decisions", json=broken, headers=KEY).status_code == 404
+    assert {row["recommendation_id"] for row in pending(client)} >= set(ids)
+
+    done = client.post("/recommendations/decisions", json=body, headers=KEY)
+    assert [row["status"] for row in done.json()] == ["approved", "approved"]
+    prices = client.get("/recommendations/approved")
+    assert prices.headers["content-type"].startswith("text/csv")
+    listed = {int(line.split(",")[-1]) for line in prices.text.split()[1:]}
+    assert listed >= set(ids)
