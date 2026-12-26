@@ -196,7 +196,7 @@ The simulator shows that the parts work together as designed. The sealed markets
 
 ## Corrections
 
-Reviews in December 2026 found these mistakes in earlier published or frozen results. All are fixed, and each has a test.
+Reviews in December 2026 found these mistakes in earlier published, drafted or frozen results. All are fixed, and those in the code have a test.
 
 | Mistake | Effect |
 | --- | --- |
