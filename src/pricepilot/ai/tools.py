@@ -15,7 +15,7 @@ from typing import Literal
 import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
-from pricepilot.analytics.metrics import overview, recommendation_totals
+from pricepilot.analytics.metrics import overview, recommendation_totals, strategy_losses
 from pricepilot.services.scenarios import ScenarioRequest, simulate_scenario
 from pricepilot.services.store import Store, latest_run, load_optimizer_inputs
 from pricepilot.services.training import json_safe
@@ -68,7 +68,7 @@ def clean_text(value: str) -> str:
 
 def _rounded(value: object) -> object:
     if isinstance(value, float):
-        return round(value, 2) if abs(value) >= 10 else round(value, 4)
+        return round(value, 2) if abs(value) >= 10 else round(value, 6)
     if isinstance(value, str):
         return clean_text(value)
     if isinstance(value, dict):
@@ -272,7 +272,13 @@ def strategy_simulation(store: Store, _: NoInput) -> dict:
         for row in run["metrics"]["strategy_summary"]
         if row["scenario"] == "Baseline" or row["strategy"] == "PricePilot"
     ]
-    return {"available": True, "label": "Simulated on synthetic data", "results": rows}
+    losses = strategy_losses(pd.DataFrame(run["metrics"]["strategy_summary"]))
+    return {
+        "available": True,
+        "label": "Simulated on synthetic data",
+        "results": rows,
+        "simpler_strategy_won": losses.to_dict(orient="records"),
+    }
 
 
 def run_scenario(store: Store, args: ScenarioInput) -> dict:
@@ -284,6 +290,10 @@ def run_scenario(store: Store, args: ScenarioInput) -> dict:
     result["contribution_change"] = shocked - base
     result["contribution_change_pct"] = shocked / base - 1 if base else None
     result["recovered_by_repricing"] = best - shocked
+    units = result["scenario"]["units"]
+    result["units_change_from_repricing_pct"] = (
+        result["reoptimized"]["units"] / units - 1 if units else None
+    )
     result["assumptions"] = args.model_dump()
     return result
 

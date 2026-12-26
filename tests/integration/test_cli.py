@@ -8,7 +8,7 @@ from sqlalchemy import create_engine, text
 from pricepilot import cli
 from pricepilot.config import Settings
 from pricepilot.services import pipeline
-from pricepilot.services.store import PostgresStore, SnapshotStore, latest_run
+from pricepilot.services.store import PostgresStore, SnapshotStore, get_store, latest_run
 from pricepilot.simulation.parameters import SimulationConfig
 
 pytestmark = pytest.mark.integration
@@ -28,7 +28,9 @@ def fresh_engine(database_url):
     admin.dispose()
 
 
-def test_pipeline_from_nothing_to_snapshot(fresh_engine, tmp_path, monkeypatch, capsys) -> None:
+def test_pipeline_from_nothing_to_snapshot(
+    fresh_engine, tmp_path, monkeypatch, capsys, request
+) -> None:
     settings = Settings(
         _env_file=None,
         data_dir=tmp_path / "data",
@@ -39,9 +41,13 @@ def test_pipeline_from_nothing_to_snapshot(fresh_engine, tmp_path, monkeypatch, 
     monkeypatch.setattr(cli, "get_settings", lambda: settings)
     monkeypatch.setattr(cli, "get_engine", lambda: fresh_engine)
     monkeypatch.setattr(pipeline.SimulationConfig, "for_scale", lambda *_: tiny)
+    # Replace the engine and settings, not the classes: modules first imported during this test
+    # would keep a replaced class after it ends.
+    monkeypatch.setattr("pricepilot.services.store.get_engine", lambda: fresh_engine)
+    monkeypatch.setattr("pricepilot.services.store.get_settings", lambda: settings)
+    get_store.cache_clear()
+    request.addfinalizer(get_store.cache_clear)
     store = PostgresStore(fresh_engine)
-    monkeypatch.setattr("pricepilot.services.store.get_store", lambda: store)
-    monkeypatch.setattr("pricepilot.services.store.PostgresStore", lambda *_: store)
 
     cli.main(["demo", "--quick"])
     assert "Demo ready" in capsys.readouterr().out
@@ -55,6 +61,13 @@ def test_pipeline_from_nothing_to_snapshot(fresh_engine, tmp_path, monkeypatch, 
     assert 0 < metrics["forecast_noise_floor"]["four_week_product_wape"] < 1
     report = settings.artifacts_dir / "executive_report.pdf"
     assert report.read_bytes().startswith(b"%PDF")
+
+    cli.main(["query"])
+    assert "price_volume_mix" in capsys.readouterr().out
+    cli.main(["query", "price_volume_mix"])
+    assert "volume_effect" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="Unknown query"):
+        cli.main(["query", "DROP TABLE products"])
 
     cli.main(["snapshot"])
     assert json.loads(capsys.readouterr().out)["megabytes"] > 0

@@ -37,7 +37,11 @@ class ScenarioTotals(BaseModel):
 
 
 class ScenarioResult(BaseModel):
-    """Baseline, the shock with prices as entered, and the shock with re-optimized prices."""
+    """Baseline, the shock with prices as entered, and the shock with re-optimized prices.
+
+    Re-optimization applies every product-level limit but not the portfolio volume floor, so
+    compare ``units`` as well as ``contribution``.
+    """
 
     label: str = LABEL
     products: int

@@ -1239,7 +1239,6 @@ dependencies = [
     { name = "scikit-learn" },
     { name = "scipy" },
     { name = "sqlalchemy" },
-    { name = "statsmodels" },
     { name = "streamlit" },
     { name = "threadpoolctl" },
     { name = "uvicorn" },
@@ -1262,6 +1261,7 @@ dev = [
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "ruff" },
+    { name = "statsmodels" },
 ]
 
 [package.metadata]
@@ -1281,7 +1281,6 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.5" },
     { name = "scipy", specifier = ">=1.14" },
     { name = "sqlalchemy", specifier = ">=2.0" },
-    { name = "statsmodels", specifier = ">=0.14.3" },
     { name = "streamlit", specifier = ">=1.40" },
     { name = "threadpoolctl", specifier = ">=3.5" },
     { name = "uvicorn", specifier = ">=0.30" },
@@ -1300,6 +1299,7 @@ dev = [
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-cov", specifier = ">=5.0" },
     { name = "ruff", specifier = ">=0.6" },
+    { name = "statsmodels", specifier = ">=0.14.3" },
 ]
 
 [[package]]

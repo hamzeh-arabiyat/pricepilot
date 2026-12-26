@@ -18,7 +18,7 @@ def select_portfolio(
     max_changes: int | None = None,
     min_units: float | None = None,
 ) -> np.ndarray:
-    """Choose one candidate per product to maximise total gain under shared limits.
+    """Choose one candidate per product to maximize total gain under shared limits.
 
     This is a multiple-choice knapsack. Without a binding shared limit it separates into one
     independent choice per product. A volume floor alone is solved by pricing volume with a

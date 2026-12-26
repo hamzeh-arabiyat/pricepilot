@@ -14,7 +14,7 @@ EXAMPLES = [
     "Why did gross margin change?",
     "What did competitors do last week?",
     "What if supplier costs rise 15%?",
-    "How does PricePilot compare with other strategies?",
+    "Compare the pricing strategies",
 ]
 
 

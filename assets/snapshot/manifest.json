@@ -27,13 +27,13 @@
     "feed_coverage": 514,
     "forecast_holdout": 12992,
     "forecast_next": 16000,
-    "model_runs": 3,
+    "model_runs": 4,
     "price_range": 1000,
     "product_snapshot": 1000,
     "product_week": 101363,
     "recommendation_history": 0,
     "recommendations": 1000,
-    "strategy_results": 868,
+    "strategy_results": 924,
     "workflow_runs": 0
   }
 }

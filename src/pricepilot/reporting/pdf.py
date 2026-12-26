@@ -24,7 +24,7 @@ from reportlab.platypus import (
 
 from pricepilot.ai.offline import WEEKLY_CALLS, weekly_report
 from pricepilot.ai.tools import call_tool
-from pricepilot.analytics.metrics import overview, recommendation_totals
+from pricepilot.analytics.metrics import overview, recommendation_totals, strategy_losses
 from pricepilot.optimization.explanations import signed_dollars
 from pricepilot.services.store import Store, latest_run
 
@@ -139,7 +139,7 @@ def _table(rows: list[list[str]], widths: list[float], left_columns: int = 1) ->
 
 
 def _trend_chart(weekly: pd.DataFrame, height: float = 108) -> Drawing:
-    """Revenue and gross profit, four-week averages, labelled at the line ends."""
+    """Revenue and gross profit, four-week averages, labeled at the line ends."""
     drawing = Drawing(WIDTH, height)
     left, right, bottom, top = 34, WIDTH - 74, 14, height - 8
     limit = weekly["revenue_4w_avg"].max() * 1.05
@@ -247,8 +247,19 @@ def _simulation(store: Store) -> list[Flowable]:
         f"(95% interval {base['ci_low']:+.1%} to {base['ci_high']:+.1%}), with units "
         f"{base['units_change_pct']:+.1%}. Its weakest test was "
         f"'{_escape(weakest.lower())}' at {own.loc[weakest, 'contribution_change_pct']:+.1%}. "
-        "Perfect information uses the true demand model and marks the ceiling."
+        "Perfect information is the same engine given the true demand model."
     )
+    losses = strategy_losses(summary)
+    if len(losses):
+        text += (
+            f" A simpler rule earned more in {len(losses)} of {len(own)} conditions. The table "
+            "shows the best simple rule in each."
+        )
+    simple = summary[
+        ~summary["strategy"].isin(["Existing prices", "Perfect information", "PricePilot"])
+    ]
+    rivals = simple.loc[simple.groupby("scenario")["contribution_change_pct"].idxmax()]
+    rivals = rivals.set_index("scenario")
     names = [
         "Competitor prices -10%",
         "Supplier costs +15%",
@@ -257,16 +268,19 @@ def _simulation(store: Store) -> list[Flowable]:
         "Elasticities overstated 30%",
         "No volume floor",
     ]
-    rows = [["PricePilot by condition", "Contribution", "95% interval", "Units", "Worst run"]]
+    rows = [
+        ["PricePilot by condition", "Contribution", "95% interval", "Units", "Best simple rule"]
+    ]
+    names += [scenario for scenario in losses["scenario"] if scenario not in names]
     for name in [n for n in names if n in own.index]:
-        r = own.loc[name]
+        r, rival = own.loc[name], rivals.loc[name]
         rows.append(
             [
                 name,
                 f"{r['contribution_change_pct']:+.1%}",
                 f"{r['ci_low']:+.1%} to {r['ci_high']:+.1%}",
                 f"{r['units_change_pct']:+.1%}",
-                f"{r['worst_seed']:+.1%}",
+                f"{rival['strategy']} {rival['contribution_change_pct']:+.1%}",
             ]
         )
     return [
@@ -274,7 +288,7 @@ def _simulation(store: Store) -> list[Flowable]:
         Spacer(1, 4),
         _strategy_chart(baseline),
         Spacer(1, 4),
-        _table(rows, [0.36, 0.16, 0.2, 0.14, 0.14]),
+        _table(rows, [0.33, 0.14, 0.17, 0.1, 0.26]),
     ]
 
 
@@ -343,10 +357,10 @@ def build_executive_report(store: Store) -> bytes:
         *_bullets(text.decisions_needed),
         Paragraph("Method and limits", HEADING),
         Paragraph(
-            "Recommendations maximise expected contribution less a penalty for uncertainty. Moves "
+            "Recommendations maximize expected contribution less a penalty for uncertainty. Moves "
             "are capped at 10%, prices stay near last year's range, and total units may not fall "
             "more than 3%. Nothing changes until a person approves it. The simulator and the "
-            "models share a similar demand shape, which favours the models, so real gains should "
+            "models share a similar demand shape, which favors the models, so real gains should "
             "be expected to be smaller. A controlled price test should come before any rollout.",
             BODY,
         ),

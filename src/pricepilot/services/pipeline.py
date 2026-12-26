@@ -97,7 +97,7 @@ def evaluate(engine: Engine, settings: Settings, quick: bool = False) -> pd.Data
     return summary
 
 
-def is_initialised(engine: Engine) -> bool:
+def is_initialized(engine: Engine) -> bool:
     """Whether the demo data has already been generated in this database."""
     found = read_sql(engine, "SELECT to_regclass('public.v_product_snapshot') IS NOT NULL AS ok")
     return bool(found["ok"].iloc[0])

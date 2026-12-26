@@ -167,19 +167,6 @@ def permutation_importance(
     return pd.DataFrame(rows).sort_values("wape_increase", ascending=False, ignore_index=True)
 
 
-def shap_summary(model: LearnedForecast, sample: pd.DataFrame) -> pd.DataFrame:
-    """Mean absolute SHAP value per feature, using XGBoost's exact built-in TreeSHAP."""
-    import xgboost as xgb
-
-    transform, booster = model.estimator[:-1], model.estimator[-1].get_booster()
-    matrix = transform.transform(sample[FEATURES])
-    contributions = booster.predict(xgb.DMatrix(matrix), pred_contribs=True)[:, :-1]
-    names = transform.get_feature_names_out()
-    return pd.DataFrame(
-        {"feature": names, "mean_abs_shap": np.abs(contributions).mean(axis=0)}
-    ).sort_values("mean_abs_shap", ascending=False, ignore_index=True)
-
-
 def forecast_next_weeks(model: Forecaster, panel: pd.DataFrame) -> pd.DataFrame:
     """Forecast the next four weeks at today's list price with no promotion."""
     frame = build_features(add_future_weeks(panel))

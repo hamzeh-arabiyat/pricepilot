@@ -308,7 +308,14 @@ def _strategies(r: Results) -> AssistantAnswer:
         ],
         risks=[
             f"The weakest tested scenario for PricePilot was '{worst['scenario']}' at "
-            f"{pct(worst['contribution_change_pct'], True)}."
+            f"{pct(worst['contribution_change_pct'], True)}.",
+            *(
+                f"{x['winner']} did better under '{x['scenario']}': "
+                f"{pct(x['winner_contribution'], True)} contribution with units "
+                f"{pct(x['winner_units'], True)}, against {pct(x['own_contribution'], True)} with "
+                f"units {pct(x['own_units'], True)}."
+                for x in data["simpler_strategy_won"][:3]
+            ),
         ],
         next_steps=["Run a controlled price test before relying on any of these gains."],
     )
@@ -333,7 +340,8 @@ def _scenario(r: Results) -> AssistantAnswer:
         f"({pct(data['contribution_change_pct'], True)}).",
         summary=f"Contribution goes from {money(data['baseline']['contribution'])} to "
         f"{money(data['scenario']['contribution'])}. Re-optimizing prices would change that by a "
-        f"further {money(data['recovered_by_repricing'], True)}.",
+        f"further {money(data['recovered_by_repricing'], True)} and units by "
+        f"{pct(data['units_change_from_repricing_pct'], True)}.",
         key_points=[
             f"Revenue: {money(data['baseline']['revenue'])} to "
             f"{money(data['scenario']['revenue'])}.",

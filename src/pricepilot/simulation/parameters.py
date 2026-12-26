@@ -103,7 +103,7 @@ COMPETITORS: dict[str, tuple[float, float, str]] = {
 
 @dataclass(frozen=True)
 class SimulationConfig:
-    """Size and behaviour of the simulated market."""
+    """Size and behavior of the simulated market."""
 
     n_products: int
     n_retail_customers: int
@@ -120,7 +120,7 @@ class SimulationConfig:
     shock_sd: float = 0.15  # unobserved product-week demand shock (stationary sd)
     shock_persistence: float = 0.80
 
-    # Management pricing behaviour. price_on_shock > 0 is what makes price endogenous:
+    # Management pricing behavior. price_on_shock > 0 is what makes price endogenous:
     # managers raise prices when they can see demand is strong, and the analyst cannot.
     price_on_shock: float = 0.25
     price_noise_sd: float = 0.035

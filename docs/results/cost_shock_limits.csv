@@ -1,0 +1,17 @@
+limits,strategy,contribution_change_pct,units_change_pct
+Default limits,Existing prices,0.00000,0.00000
+Default limits,Cost-plus,0.20258,-0.24517
+Default limits,PricePilot,0.04665,0.03829
+Default limits,Perfect information,0.06457,0.04310
+No volume floor,Existing prices,0.00000,0.00000
+No volume floor,Cost-plus,0.20258,-0.24517
+No volume floor,PricePilot,0.08815,-0.09720
+No volume floor,Perfect information,0.11240,-0.11408
+Also no past-price range,Existing prices,0.00000,0.00000
+Also no past-price range,Cost-plus,0.20258,-0.24517
+Also no past-price range,PricePilot,0.13428,-0.15706
+Also no past-price range,Perfect information,0.16753,-0.18343
+Also no competitor premium limit,Existing prices,0.00000,0.00000
+Also no competitor premium limit,Cost-plus,0.20258,-0.24517
+Also no competitor premium limit,PricePilot,0.18842,-0.27359
+Also no competitor premium limit,Perfect information,0.24155,-0.30753

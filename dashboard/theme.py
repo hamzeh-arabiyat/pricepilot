@@ -1,4 +1,4 @@
-"""Colours and chart styling. Categorical colours were checked for colour-vision deficiency."""
+"""Colors and chart styling. Categorical colors were checked for color-vision deficiency."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ MUTED = "#64748b"
 GRID = "#e6ebf1"
 CONTEXT = "#a9b4c2"  # reference series and "no change"
 
-# Fixed order. A series keeps its colour whichever filters are applied.
+# Fixed order. A series keeps its color whichever filters are applied.
 BLUE = "#2f5fa7"
 TEAL = "#1f9e8f"
 AMBER = "#cf7a22"

@@ -8,6 +8,7 @@ import streamlit as st
 
 from dashboard import components as ui
 from dashboard.theme import BLUE, CONTEXT, NAVY, TEAL
+from pricepilot.analytics.metrics import strategy_losses
 from pricepilot.services.scenarios import ScenarioRequest, simulate_scenario
 from pricepilot.services.store import get_store, load_optimizer_inputs
 
@@ -84,7 +85,8 @@ def _whatif() -> None:
         "Gain from re-optimizing",
         ui.signed_dollars(best.contribution - shocked.contribution),
         help="Extra contribution if the optimizer resets prices under these conditions, "
-        "compared with the prices you entered. The portfolio volume floor is not applied here.",
+        "compared with the prices you entered.",
+        delta=f"{best.units / shocked.units - 1:+.1%} units" if shocked.units else None,
     )
     labels = ["Today", "Scenario, prices as entered", "Scenario, re-optimized"]
     values = [base.contribution, shocked.contribution, best.contribution]
@@ -104,6 +106,8 @@ def _whatif() -> None:
     figure.update_yaxes(tickformat="$~s", title="Contribution, 4 weeks")
     ui.show(figure, "whatif", "Contribution today, under the scenario, and re-optimized", 300)
     st.caption(
+        "Re-optimizing applies every product limit but not the volume floor, so units can "
+        "fall more than the live recommendations allow. "
         f"{result.label}. {result.products:,} products over four weeks. Holds elasticities fixed "
         "and assumes competitors do not respond."
     )
@@ -154,9 +158,26 @@ def _strategies() -> None:
     seeds = int(rows["seeds"].iloc[0])
     st.caption(
         f"24 simulated weeks, averaged over {seeds} random demand paths shared by every strategy. "
-        "Whiskers are 95% intervals for simulation noise only. 'Perfect information' uses the true "
-        "demand model that no real company has, so it marks the ceiling."
+        "Whiskers are 95% intervals for simulation noise only. 'Perfect information' is the "
+        "same engine given the true demand model, which no real company has."
     )
+
+    losses = strategy_losses(summary)
+    if len(losses):
+        st.subheader("Where a simpler strategy did better")
+        st.markdown(
+            "\n".join(
+                f"- **{row.scenario}:** {row.winner} {row.winner_contribution:+.1%} contribution "
+                f"and {row.winner_units:+.1%} units, against {row.own_contribution:+.1%} and "
+                f"{row.own_units:+.1%} for PricePilot."
+                for row in losses.itertuples()
+            )
+        )
+        st.caption(
+            "PricePilot must protect total units and stay near last year's prices and competitors. "
+            "The simpler strategies have none of these limits, so they raise prices much further "
+            "in a cost shock. After a shock, management should review the limits."
+        )
 
     own = summary[summary["strategy"] == "PricePilot"].reset_index(drop=True)
     st.subheader("PricePilot under every condition tested")
@@ -167,7 +188,7 @@ def _strategies() -> None:
     figure.update_xaxes(tickformat="+.0%", title="Contribution against existing prices")
     ui.show(figure, "robustness", "PricePilot contribution change under each scenario", 470)
     st.caption(
-        "The last seven rows break an assumption or change the policy. Results depend most on "
+        "The last eight rows break an assumption or change the policy. Results depend most on "
         "getting elasticity right, and on how much volume management is willing to lose."
     )
 

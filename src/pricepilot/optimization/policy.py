@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class Objective(StrEnum):
-    """What the optimizer maximises."""
+    """What the optimizer maximizes."""
 
     PROFIT = "profit"
     REVENUE = "revenue"

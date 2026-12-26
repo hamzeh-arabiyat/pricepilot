@@ -1,4 +1,4 @@
-"""HTTP behaviour: contracts, authentication, approvals and error shapes."""
+"""HTTP behavior: contracts, authentication, approvals and error shapes."""
 
 import pytest
 from api.main import create_app
@@ -201,7 +201,7 @@ def test_scenario_endpoint(client) -> None:
     assert client.post("/scenarios/simulate", json={"cost_change": 9}).status_code == 422
 
 
-def test_assistant_and_report_are_labelled_offline(client) -> None:
+def test_assistant_and_report_are_labeled_offline(client) -> None:
     answer = client.post("/assistant/query", json={"question": "Why did margin change?"}).json()
     assert answer["mode"] == "offline"
     assert "no AI model" in answer["label"]

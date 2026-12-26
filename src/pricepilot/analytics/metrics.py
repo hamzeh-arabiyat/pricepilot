@@ -11,8 +11,7 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "revenue": "Invoiced sales after promotional and customer discounts.",
     "gross_profit": "Revenue minus landed product cost.",
     "gross_margin_pct": "Gross profit / revenue.",
-    "contribution": "Revenue minus product cost and variable cost (freight-out, payment fees, "
-    "handling).",
+    "contribution": "Revenue minus product cost and variable cost (freight, picking and packing).",
     "contribution_margin_pct": "Contribution / revenue.",
     "avg_selling_price": "Revenue / units sold.",
     "avg_order_value": "Revenue / number of orders.",
@@ -37,6 +36,28 @@ COMPARISONS = {"vs_prior_quarter": "prior_quarter", "vs_prior_year": "prior_year
 RATES = ("gross_margin_pct", "contribution_margin_pct", "price_realization", "stockout_rate")
 
 
+def strategy_losses(summary: pd.DataFrame) -> pd.DataFrame:
+    """Scenarios in which a simpler strategy beat PricePilot, with the best such strategy.
+
+    ``summary`` holds one row per scenario and strategy. Shown wherever the simulation is
+    reported, so a good baseline average cannot hide the conditions where the method loses.
+    """
+    contenders = summary[~summary["strategy"].isin(["Existing prices", "Perfect information"])]
+    best = contenders.loc[contenders.groupby("scenario")["contribution_change_pct"].idxmax()]
+    own = summary[summary["strategy"] == "PricePilot"].set_index("scenario")
+    lost = best[best["strategy"] != "PricePilot"].reset_index(drop=True)
+    return pd.DataFrame(
+        {
+            "scenario": lost["scenario"],
+            "winner": lost["strategy"],
+            "winner_contribution": lost["contribution_change_pct"],
+            "winner_units": lost["units_change_pct"],
+            "own_contribution": lost["scenario"].map(own["contribution_change_pct"]),
+            "own_units": lost["scenario"].map(own["units_change_pct"]),
+        }
+    ).sort_values("winner_contribution", ascending=False, ignore_index=True)
+
+
 def overview(store: Store) -> dict[str, object]:
     """Last 13 weeks against the prior quarter and the same quarter a year earlier.
 
@@ -48,10 +69,7 @@ def overview(store: Store) -> dict[str, object]:
     metrics = {}
     for name in (*ADDITIVE, *RATIOS):
         entry = {"value": float(current[name])}
-        for label, period in (
-            ("vs_prior_quarter", "prior_quarter"),
-            ("vs_prior_year", "prior_year"),
-        ):
+        for label, period in COMPARISONS.items():
             before = float(periods.loc[period, name]) if period in periods.index else 0.0
             if name in RATES:
                 entry[label] = float(current[name]) - before

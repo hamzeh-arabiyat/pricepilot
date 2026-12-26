@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 
@@ -146,8 +145,3 @@ def refresh_forecasts(engine: Engine, models_dir: Path) -> dict[str, int]:
             connection, "demand_forecasts", _forecast_rows(future).assign(model_run_id=run_id)
         )
     return {"forecast_run_id": run_id, "rows": rows}
-
-
-def read_model_card(models_dir: Path) -> dict:
-    """Metadata saved beside the forecasting model."""
-    return json.loads((models_dir / "demand_forecast.json").read_text(encoding="utf-8"))

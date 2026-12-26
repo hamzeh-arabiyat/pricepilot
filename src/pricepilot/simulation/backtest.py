@@ -70,6 +70,7 @@ ROBUSTNESS: tuple[Scenario, ...] = (
     Scenario("Rivals copy half of our moves", competitor_reaction=0.5),
     Scenario("Volume floor reset each cycle", volume_floor="each cycle"),
     Scenario("No volume floor", volume_floor="off"),
+    Scenario("Costs +15%, no volume floor", cost_factor=1.15, volume_floor="off"),
 )
 SEASONAL_CATEGORIES = (4, 6, 9, 10)  # batteries, motorcycle, tires, cooling
 

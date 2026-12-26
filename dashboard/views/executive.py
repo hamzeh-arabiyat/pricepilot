@@ -150,7 +150,7 @@ def _bridges() -> None:
 
 def _categories() -> None:
     frame = ui.load("category_profitability")
-    left, right = st.columns([1, 1.25])
+    left, right = st.columns([1, 1.4])
     with left:
         st.subheader("Contribution by category")
         figure = ui.bars(

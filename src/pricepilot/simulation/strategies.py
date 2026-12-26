@@ -1,7 +1,8 @@
 """Pricing strategies compared in the walk-forward evaluation.
 
 Each strategy sees the same observable information a pricing team would have at the decision
-date. Only ``Perfect information`` uses the truth; it marks the ceiling, not a contender.
+date. Only ``Perfect information`` uses the truth. It is not a contender: it shows what the
+same engine, under the same limits, could do without estimation error.
 """
 
 from __future__ import annotations

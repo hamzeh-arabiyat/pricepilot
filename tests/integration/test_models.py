@@ -1,5 +1,7 @@
 """Estimation, forecasting and simulation on a small market with known truth."""
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -14,7 +16,7 @@ from pricepilot.forecasting.training import (
     select_model,
 )
 from pricepilot.services.store import latest_run
-from pricepilot.services.training import read_model_card, refresh_forecasts
+from pricepilot.services.training import refresh_forecasts
 from pricepilot.simulation.backtest import (
     SCENARIOS,
     build_environment,
@@ -113,7 +115,7 @@ def test_saved_model_reproduces_the_stored_forecast(trained, store, panel, model
     fresh = forecast_next_weeks(load_model(models_dir), panel)
     stored = store.load("forecast_next")
     assert fresh["forecast_units"].sum() == pytest.approx(stored["forecast_units"].sum(), rel=1e-6)
-    card = read_model_card(models_dir)
+    card = json.loads((models_dir / "demand_forecast.json").read_text(encoding="utf-8"))
     assert card["model"] == latest_run(store, "forecast")["model_name"]
     assert refresh_forecasts(trained, models_dir)["rows"] == len(stored)
 
