@@ -37,7 +37,7 @@ def _heatmap() -> None:
     st.subheader("Price index by category and competitor")
     ui.show(figure, "index", "Heatmap of our price index against each competitor", 400)
     st.caption(
-        "100 means equal prices. Orange means we are dearer and teal means we are cheaper. "
+        "100 means equal prices. Orange means we cost more and teal means we cost less. "
         "Only products that both sellers carry are compared."
     )
 

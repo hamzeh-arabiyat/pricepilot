@@ -17,7 +17,7 @@ METRIC_DEFINITIONS: dict[str, str] = {
     "avg_order_value": "Revenue / number of orders.",
     "price_realization": "Revenue / revenue at list price. The gap is what discounts give away.",
     "stockout_rate": "Share of product-region weeks that ended with no stock on hand.",
-    "price_index": "Our list price / average competitor price x 100. Above 100 means dearer.",
+    "price_index": "Our list price / average competitor price x 100. Above 100 means we cost more.",
     "inventory_turnover": "Annualized cost of goods sold / average inventory at cost.",
     "weeks_of_supply": "Units on hand / average weekly units over the last 13 weeks.",
     "elasticity": "Percent change in units for a 1% price increase, other things equal.",

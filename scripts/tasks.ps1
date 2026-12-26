@@ -13,6 +13,8 @@ Set-Location (Split-Path $PSScriptRoot -Parent)
 
 function Invoke-Step {
     param([string]$Program, [string[]]$Arguments)
+    # uv writes progress to stderr, which "Stop" would treat as a failure when output is redirected.
+    $ErrorActionPreference = "Continue"
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
