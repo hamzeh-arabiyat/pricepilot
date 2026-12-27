@@ -61,7 +61,7 @@ It met the success rule set beforehand in one market of six. Even there the gain
 | Price sensitivity | Average **-2.71** (95% interval -2.87 to -2.53) against a true -2.72 in the simulator. A standard regression says -1.25 |
 | Forecast, simulated company | **22.0%** error on four-week totals. Last year's sales: 36.9%. A perfect model: 14.9% |
 | Forecast, [real sales](docs/forecasting.md#results-on-real-sales) of a UK wholesaler | **56.6%** error. A 13-week average has 56.2% but misses the Christmas peak by 26%, this model by 6% |
-| Newer forecast model ([research](docs/forecasting_research.md), not used for prices yet) | **13.3%** error on Walmart data it had never seen. The best simple method has 14.5%, the original system 15.4% |
+| Newer forecast model ([research](docs/forecasting_research.md), not used for prices yet) | **13.3%** error on held-out Walmart data. The best simple method has 14.5%, the original system 15.4% |
 | Sudden 15% cost jump | **-5.2%**, while plain cost-plus earns +1.2% |
 
 All scenarios, losses and corrections: [model evaluation](docs/model_evaluation.md).

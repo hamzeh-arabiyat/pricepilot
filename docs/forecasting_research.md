@@ -6,7 +6,7 @@
 
 **Question.** Can the four-week product forecast on real sales be made much more accurate, without weakening the test?
 
-**Answer.** Yes, and the gain holds on a dataset the model had never seen. One of the two hoped-for targets was not met.
+**Answer.** Yes, and the gain holds on held-out data from a second company, Walmart. One of the two hoped-for targets was not met.
 
 | Four-week product totals | Data | Original system | Strongest simple method | New model | Against simple | Against original |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
