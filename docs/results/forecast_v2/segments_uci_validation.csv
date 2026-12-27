@@ -1,0 +1,97 @@
+dimension,segment,forecasts,share_of_units,method,wape,bias
+demand pattern,erratic,6546,0.624055,exponential smoothing 0.2,0.559217,0.037594
+demand pattern,erratic,6546,0.624055,original Poisson and seasonal average,0.559974,-0.0492131
+demand pattern,erratic,6546,0.624055,13-week average,0.589598,0.0490689
+demand pattern,erratic,6546,0.624055,new median,0.477981,-0.150498
+demand pattern,erratic,6546,0.624055,new balanced,0.485012,-0.0575855
+demand pattern,erratic,6546,0.624055,new mean,0.512185,0.0120094
+demand pattern,intermittent,257,0.00995494,exponential smoothing 0.2,0.540787,-0.110413
+demand pattern,intermittent,257,0.00995494,original Poisson and seasonal average,0.533135,-0.116168
+demand pattern,intermittent,257,0.00995494,13-week average,0.559904,-0.0992365
+demand pattern,intermittent,257,0.00995494,new median,0.510011,-0.257476
+demand pattern,intermittent,257,0.00995494,new balanced,0.501842,-0.176427
+demand pattern,intermittent,257,0.00995494,new mean,0.532752,-0.0871278
+demand pattern,lumpy,6708,0.143446,exponential smoothing 0.2,0.99209,0.0580993
+demand pattern,lumpy,6708,0.143446,original Poisson and seasonal average,1.10668,0.190691
+demand pattern,lumpy,6708,0.143446,13-week average,1.086,0.0826986
+demand pattern,lumpy,6708,0.143446,new median,0.775657,-0.439187
+demand pattern,lumpy,6708,0.143446,new balanced,0.774416,-0.38096
+demand pattern,lumpy,6708,0.143446,new mean,0.829082,-0.153987
+demand pattern,smooth,785,0.222544,exponential smoothing 0.2,0.300179,0.00522444
+demand pattern,smooth,785,0.222544,original Poisson and seasonal average,0.322474,-0.137364
+demand pattern,smooth,785,0.222544,13-week average,0.317377,0.000721141
+demand pattern,smooth,785,0.222544,new median,0.280107,0.00466888
+demand pattern,smooth,785,0.222544,new balanced,0.302795,0.114616
+demand pattern,smooth,785,0.222544,new mean,0.294498,0.0461558
+volume quarter,1 of 4,3574,0.0216731,exponential smoothing 0.2,0.97773,-0.474664
+volume quarter,1 of 4,3574,0.0216731,original Poisson and seasonal average,1.1556,-0.127747
+volume quarter,1 of 4,3574,0.0216731,13-week average,0.940213,-0.577915
+volume quarter,1 of 4,3574,0.0216731,new median,0.903901,-0.670654
+volume quarter,1 of 4,3574,0.0216731,new balanced,0.906916,-0.632918
+volume quarter,1 of 4,3574,0.0216731,new mean,1.02777,-0.238625
+volume quarter,2 of 4,3574,0.0639049,exponential smoothing 0.2,0.821146,-0.272192
+volume quarter,2 of 4,3574,0.0639049,original Poisson and seasonal average,0.898404,-0.103939
+volume quarter,2 of 4,3574,0.0639049,13-week average,0.836434,-0.299594
+volume quarter,2 of 4,3574,0.0639049,new median,0.76572,-0.44647
+volume quarter,2 of 4,3574,0.0639049,new balanced,0.770936,-0.385566
+volume quarter,2 of 4,3574,0.0639049,new mean,0.847095,-0.102526
+volume quarter,3 of 4,3574,0.152134,exponential smoothing 0.2,0.685819,-0.0341423
+volume quarter,3 of 4,3574,0.152134,original Poisson and seasonal average,0.73658,0.00469556
+volume quarter,3 of 4,3574,0.152134,13-week average,0.733971,-0.0371275
+volume quarter,3 of 4,3574,0.152134,new median,0.615265,-0.253979
+volume quarter,3 of 4,3574,0.152134,new balanced,0.620701,-0.174901
+volume quarter,3 of 4,3574,0.152134,new mean,0.663211,-0.0243915
+volume quarter,4 of 4,3574,0.762288,exponential smoothing 0.2,0.505685,0.0849212
+volume quarter,4 of 4,3574,0.762288,original Poisson and seasonal average,0.512612,-0.0346162
+volume quarter,4 of 4,3574,0.762288,13-week average,0.543674,0.103604
+volume quarter,4 of 4,3574,0.762288,new median,0.413017,-0.100667
+volume quarter,4 of 4,3574,0.762288,new balanced,0.423449,-0.00245004
+volume quarter,4 of 4,3574,0.762288,new mean,0.435658,0.0134392
+period,2011-01-31,1581,0.101268,exponential smoothing 0.2,0.67236,0.159232
+period,2011-01-31,1581,0.101268,original Poisson and seasonal average,0.723657,0.203286
+period,2011-01-31,1581,0.101268,13-week average,0.875624,0.459898
+period,2011-01-31,1581,0.101268,new median,0.576963,0.0730336
+period,2011-01-31,1581,0.101268,new balanced,0.594817,0.1153
+period,2011-01-31,1581,0.101268,new mean,0.670612,0.273052
+period,2011-02-28,1615,0.111586,exponential smoothing 0.2,0.586765,0.0136048
+period,2011-02-28,1615,0.111586,original Poisson and seasonal average,0.675474,0.116403
+period,2011-02-28,1615,0.111586,13-week average,0.656028,0.0238507
+period,2011-02-28,1615,0.111586,new median,0.457336,-0.161218
+period,2011-02-28,1615,0.111586,new balanced,0.46366,-0.0779404
+period,2011-02-28,1615,0.111586,new mean,0.494719,-0.00739649
+period,2011-03-28,1747,0.13307,exponential smoothing 0.2,0.549956,-0.0779828
+period,2011-03-28,1747,0.13307,original Poisson and seasonal average,0.584776,-0.281976
+period,2011-03-28,1747,0.13307,13-week average,0.55681,-0.172848
+period,2011-03-28,1747,0.13307,new median,0.472078,-0.273754
+period,2011-03-28,1747,0.13307,new balanced,0.470444,-0.178736
+period,2011-03-28,1747,0.13307,new mean,0.494281,-0.141707
+period,2011-04-25,1797,0.125785,exponential smoothing 0.2,0.534251,0.0428178
+period,2011-04-25,1797,0.125785,original Poisson and seasonal average,0.550576,-0.113954
+period,2011-04-25,1797,0.125785,13-week average,0.520698,-0.018306
+period,2011-04-25,1797,0.125785,new median,0.440271,-0.106852
+period,2011-04-25,1797,0.125785,new balanced,0.458407,-0.0106501
+period,2011-04-25,1797,0.125785,new mean,0.471628,0.0247658
+period,2011-05-23,1847,0.127678,exponential smoothing 0.2,0.573793,0.0882798
+period,2011-05-23,1847,0.127678,original Poisson and seasonal average,0.577798,-0.114467
+period,2011-05-23,1847,0.127678,13-week average,0.586426,0.0690269
+period,2011-05-23,1847,0.127678,new median,0.497838,-0.237835
+period,2011-05-23,1847,0.127678,new balanced,0.509135,-0.0938104
+period,2011-05-23,1847,0.127678,new mean,0.521304,-0.00683656
+period,2011-06-20,1873,0.117837,exponential smoothing 0.2,0.594247,0.146772
+period,2011-06-20,1873,0.117837,original Poisson and seasonal average,0.527353,-0.0178729
+period,2011-06-20,1873,0.117837,13-week average,0.618784,0.156247
+period,2011-06-20,1873,0.117837,new median,0.476005,-0.170675
+period,2011-06-20,1873,0.117837,new balanced,0.501399,-0.0516565
+period,2011-06-20,1873,0.117837,new mean,0.503341,0.0104727
+period,2011-07-18,1914,0.146813,exponential smoothing 0.2,0.504348,-0.113145
+period,2011-07-18,1914,0.146813,original Poisson and seasonal average,0.532512,-0.102578
+period,2011-07-18,1914,0.146813,13-week average,0.538949,-0.0917336
+period,2011-07-18,1914,0.146813,new median,0.460199,-0.285331
+period,2011-07-18,1914,0.146813,new balanced,0.445448,-0.193694
+period,2011-07-18,1914,0.146813,new mean,0.476405,-0.147406
+period,2011-08-15,1922,0.135962,exponential smoothing 0.2,0.531052,0.053331
+period,2011-08-15,1922,0.135962,original Poisson and seasonal average,0.554961,0.110161
+period,2011-08-15,1922,0.135962,13-week average,0.526221,0.0291915
+period,2011-08-15,1922,0.135962,new median,0.456657,-0.0412723
+period,2011-08-15,1922,0.135962,new balanced,0.473798,0.0133366
+period,2011-08-15,1922,0.135962,new mean,0.480834,0.0368176

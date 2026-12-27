@@ -61,17 +61,24 @@ def _features(job: tuple[str, str, pd.Timestamp]) -> pd.DataFrame:
     return table.rename_axis("sku").reset_index()
 
 
-def feature_table(kind: str, path: str, cache_folder: Path) -> pd.DataFrame:
+def feature_table(
+    kind: str,
+    path: str,
+    cache_folder: Path,
+    since: pd.Timestamp | None = None,
+    until: pd.Timestamp | None = None,
+) -> pd.DataFrame:
     """Features of every product at every weekly origin, each from the past of that origin."""
     file = cache_folder / f"features_{kind.replace(' ', '_')}.parquet"
     if not file.exists():
         weeks = load(kind, path).weeks[MIN_AGE:]
         weeks = weeks[-(LONGEST + 12 + HORIZON * (FOLDS + 1)) :]
-        with ProcessPoolExecutor(WORKERS) as pool:
+        with ProcessPoolExecutor(3 if kind == "m5 states" else WORKERS) as pool:
             parts = list(pool.map(_features, [(kind, path, w) for w in weeks], chunksize=4))
         cache_folder.mkdir(parents=True, exist_ok=True)
         pd.concat(parts, ignore_index=True).to_parquet(file)
-    return pd.read_parquet(file)
+    span = [("origin", ">=", since), ("origin", "<=", until)] if until is not None else None
+    return pd.read_parquet(file, filters=span)
 
 
 def _bulk_parts(sales: Sales, now: pd.Timestamp, origins: list[pd.Timestamp]) -> pd.DataFrame:
@@ -103,7 +110,7 @@ def split(
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Training rows whose outcome was complete and known at ``origin``, and the rows to score."""
     data = load(kind, path)
-    table = feature_table(kind, path, cache_folder)
+    table = feature_table(kind, path, cache_folder, origin - LONGEST * WEEK, origin)
     ago = (origin - table["origin"]).dt.days // 7
     train = table[(ago >= HORIZON) & (ago <= LONGEST) & (ago % STEP == 0)].copy()
     units = data.history(origin)[0]
@@ -150,7 +157,9 @@ def run_periods(kind: str, path: str, cache_folder: Path, test: bool) -> pd.Data
     products = data.eligible(data.test_start) if test else None
     feature_table(kind, path, cache_folder)
     jobs = [(kind, path, cache_folder, origin, products) for origin in origins]
-    with ProcessPoolExecutor(min(WORKERS, len(jobs))) as pool:
+    # The item-by-state tables are three times as large: fewer at once, or memory runs out.
+    workers = 2 if kind == "m5 states" else min(WORKERS, len(jobs))
+    with ProcessPoolExecutor(workers) as pool:
         return pd.concat(pool.map(forecasts, jobs), ignore_index=True)
 
 
@@ -195,6 +204,7 @@ def main() -> None:
     parser.add_argument("step", choices=["validate", "experiments", "test", "external"])
     parser.add_argument("path")
     parser.add_argument("--cache", type=Path, default=Path("data/forecast_v2"))
+    parser.add_argument("--level", choices=["m5_items", "m5_item_states"], action="append")
     parser.add_argument("--stage", choices=list(STAGES), action="append")
     args = parser.parse_args()
     OUTPUT.mkdir(parents=True, exist_ok=True)
@@ -219,6 +229,8 @@ def main() -> None:
             print(rows.groupby("name")[["wape", "bias"]].mean().sort_values("wape").round(4))
     else:
         for kind, name in (("m5", "m5_items"), ("m5 states", "m5_item_states")):
+            if args.level and name not in args.level:
+                continue
             validation = run_periods(kind, args.path, args.cache, False)
             save(validation, f"{name}_validation")
             save(run_periods(kind, args.path, args.cache, True), f"{name}_test")

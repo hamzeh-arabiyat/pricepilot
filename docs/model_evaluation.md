@@ -25,6 +25,8 @@ Simulator results use the full market (1,000 products, 104 weeks, seed 20241202)
 
 Method, all models, results by category and rejected approaches: [forecasting](forecasting.md).
 
+**Second study.** A new model, not used for prices yet, was developed on the UCI data and then tested once on Walmart's M5 data. There it had 13.3% error, the strongest simple method 14.5% and the original system 15.4%. On UCI it had 45.0%, against 57.3% for the original system after corrections. That period had been seen before, and the new forecast is 16.5% too low there in total. [Research report](forecasting_research.md).
+
 ## 2. Elasticity
 
 Scored against the hidden truth, which only the evaluation code can read.

@@ -28,10 +28,10 @@ class Stores:
         calendar = pd.read_csv(folder / "calendar.csv", parse_dates=["date"])
         prices = pd.read_csv(folder / "sell_prices.csv")
         prices["state_id"] = prices["store_id"].str[:2]
-        keys = ["item_id", "state_id"] if by_state else ["item_id"]
 
         def name(frame: pd.DataFrame) -> pd.Series:
-            return frame[keys].agg("|".join, axis=1) if by_state else frame["item_id"]
+            item = frame["item_id"]
+            return item + "|" + frame["state_id"] if by_state else item
 
         days = [c for c in sales if c.startswith("d_")]
         monday = calendar["date"] - pd.to_timedelta(calendar["date"].dt.day_of_week, unit="D")

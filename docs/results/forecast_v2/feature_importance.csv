@@ -1,0 +1,52 @@
+feature,group,error_increase,std
+mean_52,level,0.0855421,0.00816385
+days_since_top_customer,customers,0.0393146,0.00401219
+mean_4,level,0.0191748,0.00956496
+trend_13_52,trend,0.0143001,0.00414078
+last_year_units,last year,0.0142493,0.0030835
+trend_13_26,trend,0.012865,0.00329913
+group_trend,category,0.0110518,0.004049
+mean_8,level,0.0109779,0.00399795
+interval,variation,0.00588821,0.000735124
+top_customer_share,customers,0.0051715,0.00417328
+mean_26,level,0.00444151,0.00312391
+ewma_slow,level,0.00429024,0.00118986
+last_year_lift,last year,0.00379949,0.00182989
+price_std,price,0.00367464,0.00137695
+units_per_customer,customers,0.00344612,0.000913728
+orders_per_customer,customers,0.0033816,0.00106978
+repeat_share,customers,0.0031909,0.000944452
+price_change,price,0.00300147,0.00481225
+uk_share,geography,0.00157061,0.0020394
+zero_share_52,variation,0.00143925,0.00144372
+mean_2,level,0.00127523,0.0112519
+reorder_days,customers,0.000423651,0.0019594
+zero_share_13,variation,0.000199206,0.000365422
+weeks_to_christmas,calendar,0,0
+all_change,last year,0,0
+all_lift,last year,0,0
+all_trend,trend,0,0
+season_sin,calendar,0,0
+season_cos,calendar,0,0
+closed_days,calendar,0,0
+age,trend,-0.000280872,0.000708567
+year_change,last year,-0.000338458,0.000620949
+log_price,price,-0.000373867,0.00373112
+countries,geography,-0.00123358,0.000231422
+abroad_trend,geography,-0.00124029,0.00133422
+mean_13,level,-0.0013648,0.00114075
+group_lift,category,-0.00162203,0.00183678
+ewma_fast,level,-0.0017817,0.00541675
+trend_4_13,trend,-0.00198974,0.000775486
+size_cv2,variation,-0.00268974,0.00246383
+max_13,level,-0.00312554,0.0012916
+weeks_since_sale,variation,-0.00399874,0.00158145
+median_13,level,-0.00622813,0.00192562
+customers_26,customers,-0.00726194,0.000586975
+std_13,variation,-0.00787039,0.00145241
+log_level,level,-0.00905459,0.00111631
+customers_13,customers,-0.0128733,0.00133395
+retention,customers,-0.013043,0.00338116
+customer_hhi,customers,-0.0164239,0.0043341
+std_26,variation,-0.0186449,0.00257004
+mean_1,level,-0.0215848,0.0135205

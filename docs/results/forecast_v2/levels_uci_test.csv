@@ -1,0 +1,31 @@
+level,method,wape,bias
+product,13-week average,0.537603,-0.230355
+product,original Poisson and seasonal average,0.572637,-0.0254339
+product,"median, bottom-up",0.44987,-0.164611
+product,"median, top-down",0.457482,-0.0336235
+product,"median, middle-out",0.461442,-0.0336347
+product,"median, average",0.448956,-0.101743
+product,"mean, bottom-up",0.479189,-0.0631218
+product,"mean, top-down",0.472902,-0.0336235
+product,"mean, middle-out",0.468964,-0.0336347
+product,"mean, average",0.474874,-0.0492464
+category,13-week average,0.246012,-0.230355
+category,original Poisson and seasonal average,0.188732,-0.0254339
+category,"median, bottom-up",0.180351,-0.164611
+category,"median, top-down",0.100927,-0.0336235
+category,"median, middle-out",0.122958,-0.0336347
+category,"median, average",0.134578,-0.101743
+category,"mean, bottom-up",0.164282,-0.0631218
+category,"mean, top-down",0.117993,-0.0336235
+category,"mean, middle-out",0.122958,-0.0336347
+category,"mean, average",0.139634,-0.0492464
+business,13-week average,0.230355,-0.230355
+business,original Poisson and seasonal average,0.0722914,-0.0254339
+business,"median, bottom-up",0.164611,-0.164611
+business,"median, top-down",0.0386982,-0.0336235
+business,"median, middle-out",0.0487068,-0.0336347
+business,"median, average",0.101743,-0.101743
+business,"mean, bottom-up",0.0911842,-0.0631218
+business,"mean, top-down",0.0386982,-0.0336235
+business,"mean, middle-out",0.0487068,-0.0336347
+business,"mean, average",0.0544444,-0.0492464

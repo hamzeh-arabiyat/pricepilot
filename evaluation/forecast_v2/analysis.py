@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import pandas as pd
 from sklearn.inspection import permutation_importance
+from threadpoolctl import threadpool_limits
 
 from evaluation.forecast_v2 import study
 from evaluation.forecast_v2.diagnosis import attribution, bulk_effect, concentration, order_luck
@@ -136,6 +138,56 @@ def levels(rows: pd.DataFrame, history, old: str) -> pd.DataFrame:
     return level_scores(rows, [c for c in rows if c not in fixed])
 
 
+def original_and_corrected(validation: pd.DataFrame, test: pd.DataFrame) -> pd.DataFrame:
+    """The published results next to a rerun without hindsight. Same models, same products."""
+    published = json.loads(Path("docs/results/real_data/v4.json").read_text(encoding="utf-8"))
+    rows = pd.DataFrame(published["models"]).set_index("model")
+    last = sorted(validation["origin"].unique())[-4:]  # the original used four periods
+    out = []
+    for name in ORDER:
+        periods = [score(validation[validation["origin"] == o], f"original {name}") for o in last]
+        again = score(test, f"original {name}")
+        out.append(
+            {"model": name,
+             "published_validation": rows.loc[name, "cv_wape_4w"],
+             "corrected_validation": sum(p["wape"] for p in periods) / len(periods),
+             "published_test": rows.loc[name, "test_wape_4w"], "corrected_test": again["wape"],
+             "published_bias": rows.loc[name, "test_bias"], "corrected_bias": again["bias"]}
+        )  # fmt: skip
+    return pd.DataFrame(out)
+
+
+def _stale_period(job: tuple[str, Path, pd.Timestamp]) -> dict:
+    path, cache, origin = job
+    actual_of = study.load("uci", path).outcome
+    table = study.feature_table("uci", path, cache, origin - 120 * study.WEEK, origin)
+    own = [c for c in columns() if c not in FEATURE_GROUPS["calendar"]]
+    names = list(dict.fromkeys(["mean_4", "mean_13", "mean_26", "age", *own]))
+    late = table[["sku", "origin", *names]].assign(origin=table["origin"] + 3 * study.WEEK)
+    row: dict = {"origin": origin}
+    with threadpool_limits(study.THREADS):
+        train, test = study.split("uci", path, cache, origin)
+        actual = actual_of(origin, test.index)
+        old = [
+            rows.drop(columns=names).merge(late, on=["sku", "origin"])
+            for rows in (train, test.reset_index())
+        ]
+        for label, a, b in (("fresh", train, test), ("old", old[0], old[1].set_index("sku"))):
+            made = DirectForecaster(columns()).fit(a, a["y"]).predict(b)
+            made = made.reindex(test.index).fillna(0.0)
+            for name in made:
+                error = (made[name] - actual).abs().sum() / actual.sum()
+                row[f"{name}, {label} data"] = float(error)
+    return row
+
+
+def stale_data(path: str, cache: Path) -> pd.DataFrame:
+    """The new model with sales that end three weeks earlier, as in the original features."""
+    origins = study.load("uci", path).validation_origins(study.FOLDS)
+    with ProcessPoolExecutor(4) as pool:
+        return pd.DataFrame(pool.map(_stale_period, [(path, cache, o) for o in origins]))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("uci")
@@ -158,6 +210,8 @@ def main() -> None:
     results: dict = {"uci_test": headline(validation, test)}
     old = results["uci_test"]["names"]["original system"]
 
+    save(original_and_corrected(validation, test), "original_and_corrected")
+    save(stale_data(args.uci, args.cache), "stale_data")
     before = attribution(scored, PUBLISHED, "actual").assign(method=PUBLISHED)
     after = attribution(scored, "new median", "actual").assign(method="new median")
     save(pd.concat([before, after]), "error_attribution")
@@ -181,10 +235,11 @@ def main() -> None:
     ]
     save(pd.concat(large), "largest_customer")
     save(importance(args.uci, args.cache), "feature_importance")
-    methods = ["13-week average", old, *NEW]
+    methods = list(dict.fromkeys([*results["uci_test"]["names"].values(), *NEW]))
     save(by_segment(test, features, methods), "segments_uci_test")
     save(by_segment(validation, features, methods), "segments_uci_validation")
     save(levels(test, lambda o: uci.history(o)[0], old), "levels_uci_test")
+    save(levels(validation, lambda o: uci.history(o)[0], old), "levels_uci_validation")
     stock = {"uci_test": inventory(validation, test, methods)}
 
     for name, kind in (("m5_items", "m5"), ("m5_item_states", "m5 states")):

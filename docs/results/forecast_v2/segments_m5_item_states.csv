@@ -1,0 +1,67 @@
+dimension,segment,forecasts,share_of_units,method,wape,bias
+demand pattern,erratic,1909,0.0521689,exponential smoothing 0.3,0.241791,-0.0465794
+demand pattern,erratic,1909,0.0521689,original Random forest,0.26658,-0.0341086
+demand pattern,erratic,1909,0.0521689,13-week average,0.325702,-0.0855745
+demand pattern,erratic,1909,0.0521689,new median,0.215725,-0.0368288
+demand pattern,erratic,1909,0.0521689,new balanced,0.215708,-0.0382454
+demand pattern,erratic,1909,0.0521689,new mean,0.223743,-0.0369954
+demand pattern,intermittent,2750,0.0716454,exponential smoothing 0.3,0.233991,-0.0668667
+demand pattern,intermittent,2750,0.0716454,original Random forest,0.237832,-0.0487848
+demand pattern,intermittent,2750,0.0716454,13-week average,0.326928,-0.115112
+demand pattern,intermittent,2750,0.0716454,new median,0.20851,-0.0526824
+demand pattern,intermittent,2750,0.0716454,new balanced,0.208407,-0.0541497
+demand pattern,intermittent,2750,0.0716454,new mean,0.208143,-0.0649071
+demand pattern,lumpy,642,0.0132127,exponential smoothing 0.3,0.262956,-0.0449533
+demand pattern,lumpy,642,0.0132127,original Random forest,0.276222,-0.0202373
+demand pattern,lumpy,642,0.0132127,13-week average,0.332631,-0.0718417
+demand pattern,lumpy,642,0.0132127,new median,0.238753,-0.0391449
+demand pattern,lumpy,642,0.0132127,new balanced,0.238916,-0.0405846
+demand pattern,lumpy,642,0.0132127,new mean,0.248475,-0.0576312
+demand pattern,smooth,21696,0.862973,exponential smoothing 0.3,0.17752,-0.0217376
+demand pattern,smooth,21696,0.862973,original Random forest,0.185371,-0.0268663
+demand pattern,smooth,21696,0.862973,13-week average,0.212513,-0.0340645
+demand pattern,smooth,21696,0.862973,new median,0.166343,-0.0198412
+demand pattern,smooth,21696,0.862973,new balanced,0.166317,-0.0212993
+demand pattern,smooth,21696,0.862973,new mean,0.168143,-0.0262418
+volume quarter,1 of 4,6750,0.0398938,exponential smoothing 0.3,0.444482,-0.28543
+volume quarter,1 of 4,6750,0.0398938,original Random forest,0.368276,-0.0883218
+volume quarter,1 of 4,6750,0.0398938,13-week average,0.4883,-0.340431
+volume quarter,1 of 4,6750,0.0398938,new median,0.37758,-0.18956
+volume quarter,1 of 4,6750,0.0398938,new balanced,0.377634,-0.190826
+volume quarter,1 of 4,6750,0.0398938,new mean,0.351688,-0.134616
+volume quarter,2 of 4,6749,0.0861562,exponential smoothing 0.3,0.268912,-0.100443
+volume quarter,2 of 4,6749,0.0861562,original Random forest,0.249894,-0.0390701
+volume quarter,2 of 4,6749,0.0861562,13-week average,0.317247,-0.137735
+volume quarter,2 of 4,6749,0.0861562,new median,0.237039,-0.0689134
+volume quarter,2 of 4,6749,0.0861562,new balanced,0.237031,-0.0703188
+volume quarter,2 of 4,6749,0.0861562,new mean,0.234941,-0.0599916
+volume quarter,3 of 4,6749,0.17874,exponential smoothing 0.3,0.207986,-0.0505167
+volume quarter,3 of 4,6749,0.17874,original Random forest,0.211146,-0.0416615
+volume quarter,3 of 4,6749,0.17874,13-week average,0.248794,-0.0669249
+volume quarter,3 of 4,6749,0.17874,new median,0.194225,-0.0450772
+volume quarter,3 of 4,6749,0.17874,new balanced,0.19422,-0.0464859
+volume quarter,3 of 4,6749,0.17874,new mean,0.195366,-0.0486854
+volume quarter,4 of 4,6749,0.69521,exponential smoothing 0.3,0.155309,0.0035908
+volume quarter,4 of 4,6749,0.69521,original Random forest,0.17348,-0.0206998
+volume quarter,4 of 4,6749,0.69521,13-week average,0.196947,-0.00812348
+volume quarter,4 of 4,6749,0.69521,new median,0.147719,-0.00255861
+volume quarter,4 of 4,6749,0.69521,new balanced,0.147677,-0.00404438
+volume quarter,4 of 4,6749,0.69521,new mean,0.152154,-0.0154582
+period,2016-02-29,8999,0.328768,exponential smoothing 0.3,0.192281,-0.0207999
+period,2016-02-29,8999,0.328768,original Random forest,0.208599,-0.01765
+period,2016-02-29,8999,0.328768,13-week average,0.25002,-0.0621241
+period,2016-02-29,8999,0.328768,new median,0.180242,-0.0159186
+period,2016-02-29,8999,0.328768,new balanced,0.180231,-0.0188207
+period,2016-02-29,8999,0.328768,new mean,0.182103,-0.0255646
+period,2016-03-28,8999,0.329293,exponential smoothing 0.3,0.184737,-0.0134926
+period,2016-03-28,8999,0.329293,original Random forest,0.189195,-0.0151621
+period,2016-03-28,8999,0.329293,13-week average,0.220515,-0.0254757
+period,2016-03-28,8999,0.329293,new median,0.171201,-0.00685274
+period,2016-03-28,8999,0.329293,new balanced,0.171156,-0.00868015
+period,2016-03-28,8999,0.329293,new mean,0.174923,-0.0164047
+period,2016-04-25,8999,0.34194,exponential smoothing 0.3,0.181318,-0.0447221
+period,2016-04-25,8999,0.34194,original Random forest,0.186248,-0.0524402
+period,2016-04-25,8999,0.34194,13-week average,0.214627,-0.041657
+period,2016-04-25,8999,0.34194,new median,0.167468,-0.0463396
+period,2016-04-25,8999,0.34194,new balanced,0.167439,-0.0460484
+period,2016-04-25,8999,0.34194,new mean,0.168159,-0.0473211

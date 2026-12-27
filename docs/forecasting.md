@@ -1,5 +1,7 @@
 # Forecasting
 
+> This page describes the forecast that PricePilot uses. A [second study](forecasting_research.md) found a more accurate method for real sales. It is available as `pricepilot.forecasting.direct` and is not used for prices yet.
+
 The forecast answers one question: how many units will each product sell in the next four weeks if its price stays where it is? The [elasticity model](econometric_methodology.md) answers what happens when the price moves.
 
 ## What the model may know
@@ -75,6 +77,8 @@ That leaves 1,956 products over 104 weeks. The test covers the last 12 weeks, wh
 - The result in the simulated company does not carry over. Expect to re-evaluate on your own data, and expect a simple average to be hard to beat.
 - The first version of this project failed worse here (it chose the 13-week average, with a bias of -25.5%). That result led to the combined model, so this dataset now counts as development data.
 
+**Corrected later.** This evaluation removed cancelled sales with hindsight and chose the products of the validation periods too late. Without that, validation error is 2 to 5 points higher and the chosen model scores 57.3% in the test. The [second study](forecasting_research.md#1-audit-of-the-original-evaluation) lists both versions side by side.
+
 **What it cannot show.** The file has no product costs, stock, promotions or competitor prices. It says nothing about elasticity or profit.
 
 Reproduce it with `python -m evaluation.real_data path/to/online_retail_II.xlsx --label v4`. The data file is not in the repository.
@@ -85,7 +89,7 @@ Reproduce it with `python -m evaluation.real_data path/to/online_retail_II.xlsx 
 | --- | --- |
 | Deep learning | A few hundred sales per product over two years. XGBoost already gains nothing over a regression |
 | One model per product (ARIMA, exponential smoothing) | Too few sales per product, and new products would have none |
-| Croston-type methods for slow sellers | They forecast a flat rate, which the 13-week and seasonal averages already cover |
+| Croston-type methods for slow sellers | They forecast a flat rate, which the 13-week and seasonal averages already cover. The second study tested them: no better than exponential smoothing |
 | Using the forecast model to predict the effect of a price | It learns correlations, including managers raising prices when demand is strong |
 
 ## New products and drift

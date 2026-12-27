@@ -1,0 +1,31 @@
+level,method,wape,bias
+product,13-week average,0.228202,-0.0430575
+product,original Random forest,0.194567,-0.0287269
+product,"median, bottom-up",0.172897,-0.0233354
+product,"median, top-down",0.17286,-0.0262441
+product,"median, middle-out",0.174075,-0.0262112
+product,"median, average",0.172868,-0.0247917
+product,"mean, bottom-up",0.174971,-0.0299877
+product,"mean, top-down",0.174687,-0.0262441
+product,"mean, middle-out",0.176258,-0.0262112
+product,"mean, average",0.174819,-0.0281181
+category,13-week average,0.0510782,-0.0430575
+category,original Random forest,0.03869,-0.0287269
+category,"median, bottom-up",0.0357748,-0.0233354
+category,"median, top-down",0.0361205,-0.0262441
+category,"median, middle-out",0.0428099,-0.0262112
+category,"median, average",0.035948,-0.0247917
+category,"mean, bottom-up",0.0384495,-0.0299877
+category,"mean, top-down",0.03612,-0.0262441
+category,"mean, middle-out",0.0428099,-0.0262112
+category,"mean, average",0.0372862,-0.0281181
+business,13-week average,0.0430575,-0.0430575
+business,original Random forest,0.0287269,-0.0287269
+business,"median, bottom-up",0.0233354,-0.0233354
+business,"median, top-down",0.0262441,-0.0262441
+business,"median, middle-out",0.0262112,-0.0262112
+business,"median, average",0.0247917,-0.0247917
+business,"mean, bottom-up",0.0299877,-0.0299877
+business,"mean, top-down",0.0262441,-0.0262441
+business,"mean, middle-out",0.0262112,-0.0262112
+business,"mean, average",0.0281181,-0.0281181

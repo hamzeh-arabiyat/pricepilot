@@ -1,0 +1,7 @@
+method,active_with_true_demand,same_action,price_change_over_1pct,average_price_change,active
+exponential smoothing 0.2,0.145,0.79955,0.211025,0.0133979,0.2028
+original Poisson and seasonal average,0.145,0.7657,0.244675,0.0157437,0.237175
+13-week average,0.145,0.786725,0.2241,0.0143473,0.220725
+new median,0.145,0.84425,0.16585,0.0104198,0.16335
+new balanced,0.145,0.835075,0.175925,0.0110338,0.177
+new mean,0.145,0.7907,0.220025,0.0139029,0.214125

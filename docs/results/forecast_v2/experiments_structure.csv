@@ -1,0 +1,73 @@
+stage,name,origin,mae,rmse,wape,bias
+structure,model per demand pattern,2011-01-31,70.6741,214.834,0.592222,0.10196
+structure,model per demand pattern,2011-02-28,58.3947,150.344,0.453628,-0.16024
+structure,model per demand pattern,2011-03-28,67.4472,215.71,0.475271,-0.273037
+structure,model per demand pattern,2011-04-25,58.1122,160.21,0.445605,-0.103726
+structure,model per demand pattern,2011-05-23,64.1413,191.773,0.498026,-0.180209
+structure,model per demand pattern,2011-06-20,56.8671,134.587,0.485158,-0.153389
+structure,model per demand pattern,2011-07-18,66.9784,219.642,0.46868,-0.27944
+structure,model per demand pattern,2011-08-15,60.0214,162.352,0.455413,-0.0662593
+structure,"half own pattern, half global",2011-01-31,69.5508,211.484,0.582809,0.0874967
+structure,"half own pattern, half global",2011-02-28,58.2789,150.696,0.452728,-0.160729
+structure,"half own pattern, half global",2011-03-28,67.0042,215.983,0.47215,-0.273395
+structure,"half own pattern, half global",2011-04-25,57.4263,160.152,0.440346,-0.105289
+structure,"half own pattern, half global",2011-05-23,63.8262,189.966,0.495579,-0.209022
+structure,"half own pattern, half global",2011-06-20,56.0815,131.125,0.478456,-0.162032
+structure,"half own pattern, half global",2011-07-18,66.1141,217.817,0.462632,-0.282386
+structure,"half own pattern, half global",2011-08-15,59.8347,161.22,0.453997,-0.0537658
+structure,two-stage median,2011-01-31,70.0099,206.642,0.586656,0.129075
+structure,two-stage median,2011-02-28,58.8527,151.283,0.457186,-0.125497
+structure,two-stage median,2011-03-28,68.0566,218.454,0.479566,-0.265367
+structure,two-stage median,2011-04-25,58.3345,159.592,0.44731,-0.0750823
+structure,two-stage median,2011-05-23,64.418,190.862,0.500174,-0.214972
+structure,two-stage median,2011-06-20,56.1732,128.905,0.479238,-0.155492
+structure,two-stage median,2011-07-18,65.5331,218.409,0.458567,-0.267974
+structure,two-stage median,2011-08-15,59.1945,157.451,0.449139,-0.0298226
+structure,one-stage expected demand,2011-01-31,86.8097,230.101,0.727432,0.37254
+structure,one-stage expected demand,2011-02-28,65.4476,145.929,0.508417,0.0323233
+structure,one-stage expected demand,2011-03-28,70.9907,204.61,0.500241,-0.113186
+structure,one-stage expected demand,2011-04-25,62.136,156.602,0.47646,0.0368644
+structure,one-stage expected demand,2011-05-23,69.2827,186.1,0.537947,0.0215493
+structure,one-stage expected demand,2011-06-20,60.86,138.442,0.519223,0.0525778
+structure,one-stage expected demand,2011-07-18,68.1713,212.33,0.477027,-0.143603
+structure,one-stage expected demand,2011-08-15,64.1131,165.581,0.486459,0.0462401
+structure,regular demand only,2011-01-31,62.6719,194.418,0.525167,-0.0742917
+structure,regular demand only,2011-02-28,60.0869,159.246,0.466773,-0.247107
+structure,regular demand only,2011-03-28,70.8088,235.122,0.498959,-0.358891
+structure,regular demand only,2011-04-25,58.3862,171.7,0.447706,-0.217344
+structure,regular demand only,2011-05-23,64.0686,193.652,0.497461,-0.306247
+structure,regular demand only,2011-06-20,55.537,130.907,0.473811,-0.27796
+structure,regular demand only,2011-07-18,69.1018,227.353,0.483538,-0.364621
+structure,regular demand only,2011-08-15,57.6974,159.358,0.43778,-0.154267
+structure,regular + bulk chance x size,2011-01-31,82.6125,251.443,0.692261,0.27644
+structure,regular + bulk chance x size,2011-02-28,61.7705,157.661,0.479853,-0.0134825
+structure,regular + bulk chance x size,2011-03-28,68.4309,215.16,0.482203,-0.16254
+structure,regular + bulk chance x size,2011-04-25,65.6459,186.384,0.503374,0.0493844
+structure,regular + bulk chance x size,2011-05-23,67.0048,194.974,0.52026,-0.0636011
+structure,regular + bulk chance x size,2011-06-20,60.6422,157.438,0.517365,-0.0322645
+structure,regular + bulk chance x size,2011-07-18,64.9469,206.499,0.454465,-0.15288
+structure,regular + bulk chance x size,2011-08-15,71.3104,199.393,0.541068,0.124366
+structure,regular + half of that,2011-01-31,70.1596,214.649,0.587911,0.101074
+structure,regular + half of that,2011-02-28,58.6618,150.64,0.455703,-0.130295
+structure,regular + half of that,2011-03-28,67.5142,219.824,0.475744,-0.260715
+structure,regular + half of that,2011-04-25,59.6272,167.749,0.457223,-0.0839798
+structure,regular + half of that,2011-05-23,63.7983,186.289,0.495363,-0.184924
+structure,regular + half of that,2011-06-20,56.341,134.8,0.480669,-0.155112
+structure,regular + half of that,2011-07-18,64.082,211.497,0.448412,-0.258751
+structure,regular + half of that,2011-08-15,62.3305,167.915,0.472934,-0.0149509
+structure,sum of weekly medians,2011-01-31,64.8128,209.075,0.543106,-0.103888
+structure,sum of weekly medians,2011-02-28,62.9967,169.381,0.489378,-0.338434
+structure,sum of weekly medians,2011-03-28,72.8332,247.377,0.513224,-0.416929
+structure,sum of weekly medians,2011-04-25,61.599,185.523,0.472343,-0.317873
+structure,sum of weekly medians,2011-05-23,66.4698,201.383,0.516106,-0.369999
+structure,sum of weekly medians,2011-06-20,58.3515,138.722,0.497822,-0.347221
+structure,sum of weekly medians,2011-07-18,75.8422,243.066,0.530705,-0.467753
+structure,sum of weekly medians,2011-08-15,60.9297,167.856,0.462305,-0.270545
+structure,sum of weekly means,2011-01-31,91.8912,234.464,0.770013,0.435082
+structure,sum of weekly means,2011-02-28,65.5123,154.365,0.50892,0.0368196
+structure,sum of weekly means,2011-03-28,70.3589,213.132,0.495789,-0.186401
+structure,sum of weekly means,2011-04-25,61.5281,153.096,0.471799,0.0695611
+structure,sum of weekly means,2011-05-23,67.5393,190.31,0.52441,-0.0603831
+structure,sum of weekly means,2011-06-20,58.8057,132.062,0.501697,-0.0127822
+structure,sum of weekly means,2011-07-18,68.4841,209.853,0.479217,-0.136702
+structure,sum of weekly means,2011-08-15,64.2128,166.058,0.487215,0.0707998

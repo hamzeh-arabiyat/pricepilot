@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
@@ -11,6 +14,7 @@ from dashboard.theme import BLUE, CONTEXT, TEAL
 from pricepilot.forecasting.health import accuracy_by, interval_coverage
 
 TIMESTAMP = "YYYY-MM-DD HH:mm"
+RESEARCH = Path(__file__).resolve().parents[2] / "docs/results/forecast_v2/results.json"
 FEATURE_LABELS = {
     "mean_4": "Average sales, last 4 weeks",
     "mean_13": "Average sales, last 13 weeks",
@@ -138,6 +142,48 @@ def _where_it_fails() -> None:
         f"Unseen weeks. The 90% demand range used for pricing held {coverage['90%']:.0%} of "
         f"four-week totals and the 80% range held {coverage['80%']:.0%}, each checked on products "
         "that did not set the range."
+    )
+
+
+def research_table(results: dict) -> pd.DataFrame:
+    """Forecast tests on two public datasets: original, simple and new methods."""
+    rows = []
+    for key, data in (("uci_test", "UK wholesaler"), ("m5_items", "Walmart M5, external")):
+        names, scores = results[key]["names"], results[key]["scores"]
+        for label, name in (
+            ("Original system", names["original system"]),
+            ("Strongest simple method", names["strongest simple"]),
+            ("New, median", "new median"),
+            ("New, expected demand", "new mean"),
+        ):
+            score = scores[name]
+            rows.append(
+                {"data": data, "forecast": label, "wape": score["wape"], "bias": score["bias"]}
+            )
+    return pd.DataFrame(rows)
+
+
+def _real_sales() -> None:
+    """Research on public data. It is not part of the forecasts used for the prices shown here."""
+    if not RESEARCH.exists():
+        return
+    ui.section("Forecast research on real sales", "History")
+    number = st.column_config.NumberColumn
+    st.dataframe(
+        research_table(json.loads(RESEARCH.read_text(encoding="utf-8"))),
+        hide_index=True,
+        column_config={
+            "data": "Data",
+            "forecast": "Forecast",
+            "wape": number("Error", format="percent", help="Weighted, four-week product totals"),
+            "bias": number("Bias", format="percent", help="Above zero: forecasts were too high"),
+        },
+    )
+    st.caption(
+        "The only real data on this page: two public datasets, not the company shown here. "
+        "The wholesaler's data was used to develop the new model. The Walmart data was opened "
+        "once, after the model was fixed. This is research: the prices in this "
+        "dashboard still use the forecast above."
     )
 
 
@@ -271,6 +317,8 @@ def render() -> None:
     simulation = ui.latest_metrics("simulation")
     _forecasts(simulation)
     _where_it_fails()
+    if simulation:
+        _real_sales()
     _specifications()
     _truth(simulation)
     _controls()

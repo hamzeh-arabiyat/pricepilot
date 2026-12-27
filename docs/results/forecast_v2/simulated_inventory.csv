@@ -1,0 +1,109 @@
+scenario,policy,method,service_level,lost_margin,leftover_cost,total_cost,leftover_units,contribution,sample
+base,stock = forecast,exponential smoothing 0.2,0.658564,296895,13864.2,310759,0.16503,527532,uci_test
+base,with safety stock,exponential smoothing 0.2,0.870313,112725,61552.7,174277,0.678749,664014,uci_test
+base,stock = forecast,original Poisson and seasonal average,0.700964,269000,22419.1,291419,0.273602,546873,uci_test
+base,with safety stock,original Poisson and seasonal average,0.887438,106614,87914.2,194528,1.03282,643764,uci_test
+base,stock = forecast,13-week average,0.616021,328263,13393.8,341657,0.153624,496634,uci_test
+base,with safety stock,13-week average,0.835679,136572,59919.4,196491,0.63199,641800,uci_test
+base,stock = forecast,new median,0.692759,268580,11391.4,279971,0.14263,558321,uci_test
+base,with safety stock,new median,0.920158,68584.1,81067.2,149651,0.875006,688640,uci_test
+base,stock = forecast,new balanced,0.724651,241627,13931.8,255558,0.173607,582733,uci_test
+base,with safety stock,new balanced,0.916957,71860.4,77771.4,149632,0.837024,688660,uci_test
+base,stock = forecast,new mean,0.728844,236175,17810.8,253986,0.208034,584305,uci_test
+base,with safety stock,new mean,0.908645,80278.1,72313.5,152592,0.81119,685700,uci_test
+"low margin, costly leftovers",stock = forecast,exponential smoothing 0.2,0.658564,185559,54879,240438,0.16503,283494,uci_test
+"low margin, costly leftovers",with safety stock,exponential smoothing 0.2,0.637449,196814,48349.2,245163,0.146499,278769,uci_test
+"low margin, costly leftovers",stock = forecast,original Poisson and seasonal average,0.700964,168125,88742.4,256867,0.273602,267065,uci_test
+"low margin, costly leftovers",with safety stock,original Poisson and seasonal average,0.704169,170538,87128.3,257667,0.280878,266266,uci_test
+"low margin, costly leftovers",stock = forecast,13-week average,0.616021,205165,53016.9,258182,0.153624,265751,uci_test
+"low margin, costly leftovers",with safety stock,13-week average,0.58867,219042,45229.9,264272,0.130725,259660,uci_test
+"low margin, costly leftovers",stock = forecast,new median,0.692759,167862,45091.1,212953,0.14263,310979,uci_test
+"low margin, costly leftovers",with safety stock,new median,0.73928,142116,63978.8,206095,0.197023,317837,uci_test
+"low margin, costly leftovers",stock = forecast,new balanced,0.724651,151017,55146.8,206163,0.173607,317769,uci_test
+"low margin, costly leftovers",with safety stock,new balanced,0.730451,146886,58441.2,205327,0.180757,318605,uci_test
+"low margin, costly leftovers",stock = forecast,new mean,0.728844,147610,70501.2,218111,0.208034,305821,uci_test
+"low margin, costly leftovers",with safety stock,new mean,0.713265,159050,60874.4,219924,0.187453,304008,uci_test
+"high margin, cheap leftovers",stock = forecast,exponential smoothing 0.2,0.658564,408231,4390.32,412621,0.16503,740030,uci_test
+"high margin, cheap leftovers",with safety stock,exponential smoothing 0.2,0.952059,59502.3,49083.4,108586,1.60399,1.04407e+06,uci_test
+"high margin, cheap leftovers",stock = forecast,original Poisson and seasonal average,0.700964,369875,7099.4,376974,0.273602,775677,uci_test
+"high margin, cheap leftovers",with safety stock,original Poisson and seasonal average,0.960469,53357.4,67400.9,120758,2.36269,1.03189e+06,uci_test
+"high margin, cheap leftovers",stock = forecast,13-week average,0.616021,451362,4241.36,455604,0.153624,697047,uci_test
+"high margin, cheap leftovers",with safety stock,13-week average,0.93533,71852.4,52117.9,123970,1.66059,1.02868e+06,uci_test
+"high margin, cheap leftovers",stock = forecast,new median,0.692759,369297,3607.29,372904,0.14263,779747,uci_test
+"high margin, cheap leftovers",with safety stock,new median,0.972789,33344.4,70453.9,103798,2.22388,1.04885e+06,uci_test
+"high margin, cheap leftovers",stock = forecast,new balanced,0.724651,332237,4411.74,336648,0.173607,816003,uci_test
+"high margin, cheap leftovers",with safety stock,new balanced,0.972356,34343.4,68909.4,103253,2.16943,1.0494e+06,uci_test
+"high margin, cheap leftovers",stock = forecast,new mean,0.728844,324741,5640.1,330381,0.208034,822270,uci_test
+"high margin, cheap leftovers",with safety stock,new mean,0.970874,36589,58507.3,95096.3,1.9517,1.05755e+06,uci_test
+base,stock = forecast,exponential smoothing 0.3,0.912094,398830,26562.2,425392,0.0569539,4.07311e+06,m5_items
+base,with safety stock,exponential smoothing 0.3,0.973252,111032,125486,236518,0.256536,4.26199e+06,m5_items
+base,stock = forecast,original Random forest,0.907893,398384,29529,427913,0.0619877,4.07059e+06,m5_items
+base,with safety stock,original Random forest,0.975057,101102,126377,227480,0.261572,4.27102e+06,m5_items
+base,stock = forecast,13-week average,0.879213,533900,32844.5,566745,0.0708096,3.93176e+06,m5_items
+base,with safety stock,13-week average,0.9561,179033,153817,332851,0.304284,4.16565e+06,m5_items
+base,stock = forecast,new median,0.91958,357609,24309.5,381918,0.052492,4.11658e+06,m5_items
+base,with safety stock,new median,0.976849,93562,113900,207462,0.235333,4.29104e+06,m5_items
+base,stock = forecast,new balanced,0.919307,359000,24203,383203,0.0522305,4.1153e+06,m5_items
+base,with safety stock,new balanced,0.976279,95980.4,110488,206468,0.227942,4.29204e+06,m5_items
+base,stock = forecast,new mean,0.914826,379296,24080.1,403376,0.0504664,4.09513e+06,m5_items
+base,with safety stock,new mean,0.979957,84974.2,112968,197943,0.232726,4.30056e+06,m5_items
+"low margin, costly leftovers",stock = forecast,exponential smoothing 0.3,0.912094,249269,105142,354411,0.0569539,2.45715e+06,m5_items
+"low margin, costly leftovers",with safety stock,exponential smoothing 0.3,0.927846,202785,139080,341865,0.0738487,2.4697e+06,m5_items
+"low margin, costly leftovers",stock = forecast,original Random forest,0.907893,248990,116885,365875,0.0619877,2.44569e+06,m5_items
+"low margin, costly leftovers",with safety stock,original Random forest,0.936079,173434,176197,349630,0.0937392,2.46193e+06,m5_items
+"low margin, costly leftovers",stock = forecast,13-week average,0.879213,333688,130010,463697,0.0708096,2.34787e+06,m5_items
+"low margin, costly leftovers",with safety stock,13-week average,0.900404,272734,172831,445565,0.0921913,2.366e+06,m5_items
+"low margin, costly leftovers",stock = forecast,new median,0.91958,223506,96225.1,319731,0.052492,2.49183e+06,m5_items
+"low margin, costly leftovers",with safety stock,new median,0.943359,155492,150822,306314,0.0812249,2.50525e+06,m5_items
+"low margin, costly leftovers",stock = forecast,new balanced,0.919307,224375,95803.6,320178,0.0522305,2.49139e+06,m5_items
+"low margin, costly leftovers",with safety stock,new balanced,0.940195,164657,141103,305760,0.0758739,2.5058e+06,m5_items
+"low margin, costly leftovers",stock = forecast,new mean,0.914826,237060,95316.9,332377,0.0504664,2.47919e+06,m5_items
+"low margin, costly leftovers",with safety stock,new mean,0.93975,167325,144037,311361,0.0759223,2.5002e+06,m5_items
+"high margin, cheap leftovers",stock = forecast,exponential smoothing 0.3,0.912094,548391,8411.37,556802,0.0569539,5.62864e+06,m5_items
+"high margin, cheap leftovers",with safety stock,exponential smoothing 0.3,0.986311,74634.9,108626,183261,0.655394,6.00218e+06,m5_items
+"high margin, cheap leftovers",stock = forecast,original Random forest,0.907893,547778,9350.84,557129,0.0619877,5.62831e+06,m5_items
+"high margin, cheap leftovers",with safety stock,original Random forest,0.986528,72149.5,90641.7,162791,0.557086,6.02265e+06,m5_items
+"high margin, cheap leftovers",stock = forecast,13-week average,0.879213,734113,10400.8,744514,0.0708096,5.44093e+06,m5_items
+"high margin, cheap leftovers",with safety stock,13-week average,0.980345,103158,152588,255746,0.886204,5.9297e+06,m5_items
+"high margin, cheap leftovers",stock = forecast,new median,0.91958,491712,7698,499410,0.052492,5.68603e+06,m5_items
+"high margin, cheap leftovers",with safety stock,new median,0.986776,69538.8,83790.3,153329,0.501156,6.03211e+06,m5_items
+"high margin, cheap leftovers",stock = forecast,new balanced,0.919307,493624,7664.29,501289,0.0522305,5.68415e+06,m5_items
+"high margin, cheap leftovers",with safety stock,new balanced,0.986555,70652.5,82461.2,153114,0.491081,6.03233e+06,m5_items
+"high margin, cheap leftovers",stock = forecast,new mean,0.914826,521531,7625.35,529157,0.0504664,5.65629e+06,m5_items
+"high margin, cheap leftovers",with safety stock,new mean,0.989486,59730.1,76615.5,136346,0.478027,6.0491e+06,m5_items
+base,stock = forecast,exponential smoothing 0.3,0.893689,482451,36834.8,519286,0.0797372,3.9357e+06,m5_item_states
+base,with safety stock,exponential smoothing 0.3,0.968688,129266,169211,298477,0.334075,4.15651e+06,m5_item_states
+base,stock = forecast,original Random forest,0.888353,488978,38847.8,527826,0.08292,3.92716e+06,m5_item_states
+base,with safety stock,original Random forest,0.975744,99650.6,167365,267016,0.346325,4.18797e+06,m5_item_states
+base,stock = forecast,13-week average,0.86437,604181,42569.2,646750,0.0925723,3.80823e+06,m5_item_states
+base,with safety stock,13-week average,0.955718,184132,191295,375427,0.378166,4.07956e+06,m5_item_states
+base,stock = forecast,new median,0.901884,439555,34701,474256,0.0747807,3.98073e+06,m5_item_states
+base,with safety stock,new median,0.975509,98903.6,164191,263095,0.32966,4.19189e+06,m5_item_states
+base,stock = forecast,new balanced,0.90117,442658,34352.8,477011,0.0740384,3.97797e+06,m5_item_states
+base,with safety stock,new balanced,0.974475,103185,157827,261013,0.316103,4.19397e+06,m5_item_states
+base,stock = forecast,new mean,0.897521,457682,34119.7,491802,0.0724915,3.96318e+06,m5_item_states
+base,with safety stock,new mean,0.977442,93262.6,151388,244651,0.309415,4.21033e+06,m5_item_states
+"low margin, costly leftovers",stock = forecast,exponential smoothing 0.3,0.893689,301532,145804,447336,0.0797372,2.33703e+06,m5_item_states
+"low margin, costly leftovers",with safety stock,exponential smoothing 0.3,0.910622,247216,188435,435652,0.0991267,2.34871e+06,m5_item_states
+"low margin, costly leftovers",stock = forecast,original Random forest,0.888353,305611,153773,459384,0.08292,2.32498e+06,m5_item_states
+"low margin, costly leftovers",with safety stock,original Random forest,0.923058,212748,227738,440487,0.123406,2.34388e+06,m5_item_states
+"low margin, costly leftovers",stock = forecast,13-week average,0.86437,377613,168503,546116,0.0925723,2.23825e+06,m5_item_states
+"low margin, costly leftovers",with safety stock,13-week average,0.88648,309881,218935,528817,0.116428,2.25555e+06,m5_item_states
+"low margin, costly leftovers",stock = forecast,new median,0.901884,274722,137358,412080,0.0747807,2.37228e+06,m5_item_states
+"low margin, costly leftovers",with safety stock,new median,0.931081,189916,212789,402704,0.113602,2.38166e+06,m5_item_states
+"low margin, costly leftovers",stock = forecast,new balanced,0.90117,276661,135980,412641,0.0740384,2.37172e+06,m5_item_states
+"low margin, costly leftovers",with safety stock,new balanced,0.926182,203457,196679,400136,0.104973,2.38423e+06,m5_item_states
+"low margin, costly leftovers",stock = forecast,new mean,0.897521,286051,135057,421108,0.0724915,2.36326e+06,m5_item_states
+"low margin, costly leftovers",with safety stock,new mean,0.927406,202552,199818,402370,0.106712,2.38199e+06,m5_item_states
+"high margin, cheap leftovers",stock = forecast,exponential smoothing 0.3,0.893689,663371,11664.3,675035,0.0797372,5.45057e+06,m5_item_states
+"high margin, cheap leftovers",with safety stock,exponential smoothing 0.3,0.986595,72128.1,146339,218467,0.832685,5.90714e+06,m5_item_states
+"high margin, cheap leftovers",stock = forecast,original Random forest,0.888353,672345,12301.8,684647,0.08292,5.44096e+06,m5_item_states
+"high margin, cheap leftovers",with safety stock,original Random forest,0.989264,59953.1,107031,166984,0.688404,5.95862e+06,m5_item_states
+"high margin, cheap leftovers",stock = forecast,13-week average,0.86437,830748,13480.3,844229,0.0925723,5.28137e+06,m5_item_states
+"high margin, cheap leftovers",with safety stock,13-week average,0.981355,100384,169599,269983,0.976358,5.85562e+06,m5_item_states
+"high margin, cheap leftovers",stock = forecast,new median,0.901884,604388,10988.6,615376,0.0747807,5.51023e+06,m5_item_states
+"high margin, cheap leftovers",with safety stock,new median,0.987201,68143.7,124451,192595,0.713404,5.93301e+06,m5_item_states
+"high margin, cheap leftovers",stock = forecast,new balanced,0.90117,608655,10878.4,619533,0.0740384,5.50607e+06,m5_item_states
+"high margin, cheap leftovers",with safety stock,new balanced,0.986918,69605.3,121841,191446,0.69628,5.93416e+06,m5_item_states
+"high margin, cheap leftovers",stock = forecast,new mean,0.897521,629312,10804.6,640117,0.0724915,5.48549e+06,m5_item_states
+"high margin, cheap leftovers",with safety stock,new mean,0.989233,59359.5,95591.8,154951,0.601397,5.97065e+06,m5_item_states

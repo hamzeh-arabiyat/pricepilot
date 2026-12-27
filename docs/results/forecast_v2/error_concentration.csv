@@ -1,0 +1,13 @@
+share_of_error,products,share_of_products,share_of_units,sample,method
+0.5,212,0.0973817,0.555351,validation,original Poisson and seasonal average
+0.8,663,0.304548,0.845697,validation,original Poisson and seasonal average
+0.9,992,0.455673,0.928516,validation,original Poisson and seasonal average
+0.5,194,0.0891135,0.552607,validation,new median
+0.8,610,0.280202,0.836514,validation,new median
+0.9,912,0.418925,0.924336,validation,new median
+0.5,180,0.0920245,0.489977,test,original Poisson and seasonal average
+0.8,560,0.286299,0.787944,test,original Poisson and seasonal average
+0.9,846,0.432515,0.903783,test,original Poisson and seasonal average
+0.5,175,0.0894683,0.486732,test,new median
+0.8,541,0.276585,0.799193,test,new median
+0.9,813,0.415644,0.907457,test,new median

@@ -23,6 +23,7 @@ Read this before quoting any result.
 ## Forecast
 
 - On real sales, the error of four-week totals was 57%, and no method clearly beat a 13-week average.
+- A [newer model](forecasting_research.md) does better on real sales, also on a dataset it had never seen. The pricing engine does not use it yet, and its most accurate version underestimates totals (by 16.5% on the wholesaler's data).
 - Demand ranges are slightly too narrow: the 90% range held 88% of totals here and 84% on real sales.
 - Ranges belong to single products. Adding them up overstates the range of a portfolio.
 - The horizon is four weeks.

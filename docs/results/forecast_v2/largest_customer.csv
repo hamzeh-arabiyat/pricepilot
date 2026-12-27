@@ -1,0 +1,21 @@
+largest_customer_share,under,forecasts,share_of_error,share_of_units,wape,sample,method
+25-50%,170329,4631,0.299504,0.310294,0.564922,validation,original Poisson and seasonal average
+50-75%,113416,1998,0.151675,0.132284,0.671072,validation,original Poisson and seasonal average
+<25%,206063,3546,0.351632,0.481262,0.427628,validation,original Poisson and seasonal average
+>75%,88085.7,2255,0.136606,0.0761598,1.0498,validation,original Poisson and seasonal average
+nothing sold,0,1866,0.0605823,0,,validation,original Poisson and seasonal average
+25-50%,182235,4631,0.301604,0.310294,0.463607,validation,new median
+50-75%,130817,1998,0.169867,0.132284,0.612477,validation,new median
+<25%,174400,3546,0.36706,0.481262,0.363782,validation,new median
+>75%,104460,2255,0.144375,0.0761598,0.904177,validation,new median
+nothing sold,0,1866,0.017093,0,,validation,new median
+25-50%,71154.9,1837,0.237221,0.254344,0.534085,test,original Poisson and seasonal average
+50-75%,50052.7,739,0.113366,0.103199,0.629054,test,original Poisson and seasonal average
+<25%,199136,1924,0.521102,0.597842,0.499133,test,original Poisson and seasonal average
+>75%,27364.1,728,0.0783778,0.0446145,1.006,test,original Poisson and seasonal average
+nothing sold,0,640,0.0499326,0,,test,original Poisson and seasonal average
+25-50%,82364.7,1837,0.236542,0.254344,0.418383,test,new median
+50-75%,59016.2,739,0.134593,0.103199,0.586725,test,new median
+<25%,180739,1924,0.518269,0.597842,0.389992,test,new median
+>75%,35127.7,728,0.0885459,0.0446145,0.892854,test,new median
+nothing sold,0,640,0.0220499,0,,test,new median
